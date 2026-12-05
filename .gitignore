@@ -1,0 +1,11 @@
+.platform/
+backup-assets/
+*.bak
+*.bak-*
+*.orig
+*.dex
+*.zip
+
+# Output build tidak dilacak Git (dibuat/dirawat ApkBuild)
+build/
+.gradle/
