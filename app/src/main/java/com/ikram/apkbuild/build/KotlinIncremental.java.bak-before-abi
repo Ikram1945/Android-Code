@@ -1,0 +1,117 @@
+package com.ikram.apkbuild.build;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Incremental Kotlin compile (ala CodeAssist IncrementalKotlinCompiler, versi sederhana).
+ *
+ * State di sidecar text di samping output dir: hash konten tiap .kt + konteks
+ * (classpath/jvmTarget). Build berikutnya:
+ *   - tak ada .kt berubah  -> NOOP (skip K2 total, output tetap)
+ *   - sebagian berubah     -> compile HANYA file dirty lawan kotlin-classes/ lama sbg BINARY
+ *                             classpath (+ -Xfriend-paths utk internal visibility), staging,
+ *                             commit .class baru. Bila compile dirty gagal / class yatim ->
+ *                             pemanggil fallback ke FULL (selalu benar).
+ *   - konteks berubah      -> FULL.
+ *
+ * Tidak ada ABI sidecar (tak pakai kotlin-metadata-jvm): perubahan body method dianggap berubah
+ * -> recompile file itu (tapi bukan module). Upgrade path: tambah KotlinAbi bila butuh.
+ */
+public final class KotlinIncremental {
+
+    private final File stateDir;
+    private final String context;
+
+    public KotlinIncremental(File outDir, String context) {
+        this.stateDir = new File(outDir.getParentFile(), outDir.getName() + ".ic");
+        this.context = context;
+    }
+
+    public File stateDir() { return stateDir; }
+
+    /** Sidecar: ctx\t<context>, s\t<absPath>\t<hash> per file. */
+    private static final class State {
+        String ctx;
+        final Map<String, String> srcHash = new LinkedHashMap<>();
+    }
+
+    /** Baca state lama; null = belum ada / korup. */
+    private State read() {
+        File f = new File(stateDir, "manifest.txt");
+        if (!f.isFile()) return null;
+        try {
+            State st = new State();
+            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
+                String[] p = line.split("\t", 3);
+                if (p.length >= 3 && p[0].equals("s")) st.srcHash.put(p[1], p[2]);
+                else if (p.length >= 2 && p[0].equals("ctx")) st.ctx = p[1];
+            }
+            return st.ctx == null ? null : st;
+        } catch (Exception e) { return null; }
+    }
+
+    private void write(State st) {
+        try {
+            Files.createDirectories(stateDir.toPath());
+            StringBuilder sb = new StringBuilder("ctx\t").append(st.ctx).append('\n');
+            List<String> keys = new ArrayList<>(st.srcHash.keySet());
+            java.util.Collections.sort(keys);
+            for (String k : keys) sb.append("s\t").append(k).append('\t').append(st.srcHash.get(k)).append('\n');
+            Files.write(new File(stateDir, "manifest.txt").toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) { /* non-fatal: fallback full tiap build */ }
+    }
+
+    /** Hash isi file (md5) — utk sumber .kt TIDAK pakai memo mtime (bisa tak maju di FUSE/ART). */
+    private static String hash(File f) {
+        try {
+            byte[] b = Files.readAllBytes(f.toPath());
+            try {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("MD5");
+                byte[] d = md.digest(b);
+                StringBuilder sb = new StringBuilder(32);
+                for (byte x : d) sb.append(String.format("%02x", x & 0xFF));
+                return sb.toString();
+            } catch (Exception e) { return String.valueOf(b.length); }
+        } catch (Exception e) { return ""; }
+    }
+
+    /**
+     * Putuskan apa yang harus dikompilasi.
+     * @return null = FULL (belum ada state / konteks berubah); list kosong = NOOP (tak ada yg berubah);
+     *         isi = file dirty.
+     */
+    public List<File> plan(List<File> kt) {
+        State prev = read();
+        if (prev == null) return null;
+        if (!prev.ctx.equals(context)) return null;
+        Map<String, String> now = new HashMap<>();
+        for (File f : kt) now.put(f.getAbsolutePath(), hash(f));
+        List<File> dirty = new ArrayList<>();
+        for (File f : kt) {
+            String h = now.get(f.getAbsolutePath());
+            String old = prev.srcHash.get(f.getAbsolutePath());
+            if (old == null || !old.equals(h)) dirty.add(f);
+        }
+        return dirty;
+    }
+
+    /** Catat state baru setelah compile sukses (full maupun incremental). */
+    public void record(List<File> kt) {
+        State st = new State();
+        st.ctx = context;
+        for (File f : kt) st.srcHash.put(f.getAbsolutePath(), hash(f));
+        write(st);
+    }
+
+    /** Hapus sidecar (dipakai pemanggil saat output dihapus). */
+    public void clear() {
+        try { Files.deleteIfExists(new File(stateDir, "manifest.txt").toPath()); } catch (Exception ignored) {}
+    }
+}
