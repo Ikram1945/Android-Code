@@ -8,4 +8,7 @@ backup-assets/
 
 # Output build tidak dilacak Git (dibuat/dirawat ApkBuild)
 build/
+!app/src/main/java/com/ikram/apkbuild/build/
+!app/src/main/java/com/ikram/apkbuild/build/**
+
 .gradle/
