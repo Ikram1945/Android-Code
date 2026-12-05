@@ -68,6 +68,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private Thread indexingThread;
     /** BuildPipeline terakhir yang dibuat (warm/build), untuk menghentikan fork worker saat keluar. */
     private volatile BuildPipeline lastPipeline;
+    /** [INSTALL-BG-V1] Penjaga anti-tumpuk: true selama satu pemasangan APK berjalan di thread latar. */
+    private volatile boolean installing = false;
 
     // ---- state editor ----
     private CodeEditor editor;
@@ -798,7 +800,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
                     appendLog("\n[selesai] SUKSES");
                     final File apk = ProjectConfig.outApk(proj);
                     appendLog("-> " + apk.getAbsolutePath());
-                    if (apk.exists()) runOnUiThread(() -> installApk(apk));
+                    if (apk.exists()) installApk(apk); // [INSTALL-BG-V1] installApk kini async: ia melepas thread latar sendiri, JANGAN dibungkus runOnUiThread lagi
                 } else {
                     appendLog("\n[selesai] GAGAL - APK dibatalkan (ada error).");
                 }
@@ -820,7 +822,33 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
      *    aplikasi tetap crash karena kode lama mencari id/view yang baru saja ditambahkan.
      * 2) Bila shell gagal (pm tak ada / izin), baru buka installer sistem seperti semula.
      */
-    private void installApk(File apk) {
+    /**
+     * [INSTALL-BG-V1] Pintu masuk pemasangan: pekerjaan beratnya SELALU di thread latar.
+     *
+     * Dulu installApk() dipanggil lewat runOnUiThread, jadi salin APK +
+     * `cmd package install` + waitFor() semuanya menahan thread UI -> aplikasi
+     * membeku/patah-patah selama pemasangan. Sekarang thread UI hanya menerima
+     * log (appendLog aman dari thread mana pun) - isi pemasangan tidak berubah,
+     * lihat doInstall(). Guard `installing` juga menutup celah lama: dua build
+     * beruntun bisa memasang bersamaan dan berebut file temp yang sama
+     * (/data/local/tmp/apkbuild-install.apk).
+     */
+    private void installApk(final File apk) {
+        if (installing) { appendLog("[install] pemasangan sebelumnya masih berjalan - lewati"); return; }
+        installing = true;
+        Thread t = new Thread(() -> {
+            try {
+                doInstall(apk);
+            } finally {
+                installing = false;
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Isi lama installApk() - HANYA boleh dipanggil dari thread latar (lihat installApk). */
+    private void doInstall(File apk) {
         if (installViaPm(apk)) return;
         try {
             Uri uri = FileProvider.getUriForFile(this, "com.ikram.apkbuild.fileprovider", apk);
