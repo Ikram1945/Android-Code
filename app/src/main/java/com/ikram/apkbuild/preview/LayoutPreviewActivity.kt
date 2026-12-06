@@ -18,7 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
 /**
- * Preview layout XML statis — [MARKER: LAYOUT-PREVIEW-V4]
+ * Preview layout XML statis — [MARKER: LAYOUT-PREVIEW-V5]
  *
  * v1 gagal: LayoutInflater.inflate(XmlPullParser) MENOLAK parser XML teks —
  * di dalamnya parser di-cast ke XmlBlock$Parser (XML biner). "android.util.
@@ -48,6 +48,17 @@ import java.io.File
  * yang hanya diketahui BuildPipeline, jadi mesin MEMINDAI semua lib.zip di
  * resflat (terbaru dulu, maks 4) dan mencoba link satu per satu sampai ada
  * yang lolos; proyek tanpa library di-link tanpa lib.zip seperti sebelumnya.
+ *
+ * v5 (anti force-close): link lolos membuat layout sungguhan ter-inflate, dan
+ * di situlah FC terjadi — activity_editor.xml memuat CodeEditor Sora yang
+ * kelasnya ADA di classpath ApkBuild, jadi factory v4 membuatnya SUNGGUHAN
+ * dengan konteks asing; editor berat itu lalu crash saat attach/measure di
+ * luar jangkauan try/catch. Kini: (1) view yang dibuat sungguhan DIBATASI ke
+ * framework/androidx/material saja — kelas lain (io.github.*, proyek sendiri,
+ * WebView) selalu placeholder; (2) placeholder berupa FrameLayout agar anak
+ * dari tag kontainer yang diganti tetap bisa menempel tanpa ClassCast;
+ * (3) sesudah inflate ada lulus measure+layout paksa di dalam try/catch —
+ * crash di tahap itu berubah jadi pesan error di layar, bukan FC.
  *
  * Tag yang tak bisa dibuat (view kustom proyek, library yang tak ada di
  * classpath ApkBuild seperti ConstraintLayout) diganti placeholder berlabel
@@ -195,6 +206,15 @@ internal class PreviewEngine(private val base: Context) {
         return try {
             val host = FrameLayout(ctx)
             val view = inflater.inflate(resId, host, false)
+            // Perisai FC: paksa measure+layout SEKARANG di dalam try/catch. View yang
+            // meledak saat diukur/di-layout tertangkap di sini sebagai pesan error;
+            // tanpa ini ledakannya terjadi di traversal frame berikutnya (di luar
+            // catch mana pun) dan aplikasi force-close.
+            val density = base.resources.displayMetrics.density
+            val wSpec = View.MeasureSpec.makeMeasureSpec((360 * density).toInt(), View.MeasureSpec.EXACTLY)
+            val hSpec = View.MeasureSpec.makeMeasureSpec((640 * density).toInt(), View.MeasureSpec.AT_MOST)
+            view.measure(wSpec, hSpec)
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
             Result(view, warnings.toList(), null)
         } catch (t: Throwable) {
             Result(null, warnings.toList(), "${t.javaClass.simpleName}: ${t.message}")
@@ -331,9 +351,13 @@ internal class PreviewEngine(private val base: Context) {
 }
 
 /**
- * Factory yang mencoba membuat SETIAP tag lebih dulu (prefix widget/view/webkit
- * atau nama kelas penuh). Yang gagal -> placeholder berlabel + peringatan, supaya
- * satu view tak dikenal tidak menggugurkan seluruh preview.
+ * Factory pembuat view. Yang dibuat SUNGGUHAN hanya kelas framework
+ * (android.*), androidx.*, dan material — kelas library lain / view kustom
+ * proyek (mis. CodeEditor Sora) selalu jadi placeholder: membuatnya betulan
+ * dengan konteks asing bisa crash di luar try/catch (force-close). Nama tanpa
+ * paket dicoba dengan prefix android.widget. / android.view. seperti biasa.
+ * Placeholder berupa FrameLayout berlabel agar anak-anak dari tag kontainer
+ * yang diganti tetap punya tempat menempel.
  */
 internal class PlaceholderFactory(
     private val inflater: LayoutInflater,
@@ -341,14 +365,23 @@ internal class PlaceholderFactory(
 ) : LayoutInflater.Factory2 {
 
     override fun onCreateView(parent: View?, name: String, context: Context, attrs: AttributeSet): View? {
-        val prefixes: Array<String?> =
-                if (name.contains('.')) arrayOf(null)
-                else arrayOf("android.widget.", "android.view.", "android.webkit.")
-        for (p in prefixes) {
+        if (name.contains('.')) {
+            if (!bolehSungguhan(name)) {
+                warnings += "view kustom/library: $name (diganti placeholder)"
+                return placeholder(context, name)
+            }
+            try {
+                return inflater.createView(name, null, attrs)
+            } catch (t: Throwable) {
+                warnings += "gagal dibuat: $name (diganti placeholder)"
+                return placeholder(context, name)
+            }
+        }
+        for (p in arrayOf("android.widget.", "android.view.")) {
             try {
                 return inflater.createView(name, p, attrs)
             } catch (t: Throwable) {
-                // coba prefix berikutnya; kegagalan total ditangani di bawah
+                // coba prefix berikutnya
             }
         }
         warnings += "tidak dikenal: $name (diganti placeholder)"
@@ -359,15 +392,27 @@ internal class PlaceholderFactory(
         return onCreateView(null, name, context, attrs)
     }
 
+    /** Hanya kelas yang aman di-inflate di konteks asing yang boleh sungguhan. */
+    private fun bolehSungguhan(name: String): Boolean {
+        if (name.startsWith("android.webkit.")) return false   // WebView: berat & rapuh di preview
+        return name.startsWith("android.") || name.startsWith("androidx.") ||
+                name.startsWith("com.google.android.material.")
+    }
+
     private fun placeholder(context: Context, name: String): View {
         val short = name.substringAfterLast('.')
-        return TextView(context).apply {
+        val density = context.resources.displayMetrics.density
+        val label = TextView(context).apply {
             text = "⚠ $short"
             textSize = 11f
             setTextColor(0xFFFFCC80.toInt())
-            setBackgroundColor(0xFF37474F.toInt())
-            val p = (6 * context.resources.displayMetrics.density).toInt()
+            val p = (6 * density).toInt()
             setPadding(p, p, p, p)
+        }
+        return FrameLayout(context).apply {
+            setBackgroundColor(0xFF37474F.toInt())
+            minimumHeight = (36 * density).toInt()
+            addView(label)
             layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }

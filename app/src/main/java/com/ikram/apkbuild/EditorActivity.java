@@ -659,7 +659,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     }
 
     /**
-     * [LAYOUT-PREVIEW-V4] Buka preview statis layout XML (mesin Kotlin di paket preview;
+     * [LAYOUT-PREVIEW-V5] Buka preview statis layout XML (mesin Kotlin di paket preview;
      * Java -> Kotlin lewat Intent berisi String/int polos). Semua yang dibutuhkan mesin
      * diserahkan di sini: jalur aapt2 + android.jar dari toolchain, folder res + manifest
      * + package/sdk dari ProjectConfig. Mesin men-compile res proyek dengan aapt2 di
