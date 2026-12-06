@@ -1737,6 +1737,20 @@ public class BuildPipeline {
         // compileKotlin jalan SEBELUM compileJava.
         List<File> sources = new ArrayList<File>(kt);
         if (ktJavaResolve != null) for (File f : ktJavaResolve) if (f.getName().endsWith(".java")) sources.add(f);
+        // [FIX-GEN-RESCAN] ktJavaResolve dibekukan saat SETUP build - SEBELUM stage resource
+        // sempat men-generate *Binding.java ke gen/. Di salinan proyek yang gen/-nya masih
+        // kosong (baru clone/pull atau folder build dibersihkan), binding datang TERLAMBAT:
+        // setup tak melihatnya -> kotlinc "Unresolved reference 'databinding'" walau stage
+        // resource baru saja men-generate-nya di build yang sama. Scan ulang gen/ DI SINI
+        // (run-time, sesudah stage resource jalan) dan tambahkan file yang belum masuk.
+        File genRescan = new File(work, "gen");
+        if (genRescan.isDirectory()) {
+            java.util.Set<String> sudah = new java.util.HashSet<String>();
+            for (File s : sources) sudah.add(s.getAbsolutePath());
+            for (File g : listFilesRec(genRescan))
+                if (g.getName().endsWith(".java") && !g.getName().equals("R.java")
+                        && !sudah.contains(g.getAbsolutePath())) sources.add(g);
+        }
         File binRoot = binDir != null ? binDir : outDir;
         // Diagnostik platform: android.jar yang TERPOTONG/tak ada membuat K2 membaca sebagian
         // class dan melaporkan override yang benar sebagai "overrides nothing". Cek di sini
