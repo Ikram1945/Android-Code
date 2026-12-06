@@ -28,6 +28,7 @@
             </intent-filter>
         </activity>
         <activity android:name=".CreateProjectActivity" android:exported="false"/>
+        <activity android:name=".preview.LayoutPreviewActivity" android:exported="false"/>
         <activity android:name=".EditorActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"/>
         <activity android:name=".ModuleConfigActivity" android:exported="false"/>

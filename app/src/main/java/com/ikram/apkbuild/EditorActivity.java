@@ -634,22 +634,40 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
 
     // =========================================================== long-press menu
 
-    /** menu long-press node: file/folder baru, rename, hapus, salin path. */
+    /** menu long-press node: file/folder baru, rename, hapus, salin path (+ preview utk layout XML). */
     private void promptFileMenu(File f, boolean isDir) {
+        // [LAYOUT-PREVIEW-V1] file di folder layout* & berekstensi .xml -> tawari preview statis.
+        boolean isLayout = !isDir && f.getName().endsWith(".xml")
+                && f.getParentFile() != null && f.getParentFile().getName().startsWith("layout");
         String[] items = isDir
                 ? new String[]{"File baru", "Folder baru", "Rename", "Hapus", "Salin path"}
-                : new String[]{"Rename", "Hapus", "Salin path"};
+                : (isLayout
+                    ? new String[]{"Preview layout", "Rename", "Hapus", "Salin path"}
+                    : new String[]{"Rename", "Hapus", "Salin path"});
         new AlertDialog.Builder(this)
                 .setTitle(f.getName())
                 .setItems(items, (d, which) -> {
                     String sel = items[which];
                     if (sel.equals("File baru")) promptNew(f, false);
                     else if (sel.equals("Folder baru")) promptNew(f, true);
+                    else if (sel.equals("Preview layout")) previewLayout(f);
                     else if (sel.equals("Rename")) promptRename(f);
                     else if (sel.equals("Hapus")) confirmDelete(f);
                     else copyPath(f);
                 })
                 .show();
+    }
+
+    /**
+     * [LAYOUT-PREVIEW-V1] Buka preview statis layout XML (mesin Kotlin di paket preview;
+     * Java -> Kotlin lewat Intent berisi String polos). resources.ap_ diambil dari
+     * folder build modul app bila sudah ada (hasil build terakhir) agar resource
+     * proyek ikut ter-resolve; belum ada -> null, preview jatuh ke resource ApkBuild.
+     */
+    private void previewLayout(File f) {
+        File resApk = new File(ProjectConfig.appDir(proj), "build/resources.ap_");
+        startActivity(com.ikram.apkbuild.preview.LayoutPreviewActivity.intent(
+                this, f.getAbsolutePath(), resApk.isFile() ? resApk.getAbsolutePath() : null, f.getName()));
     }
 
     /** dialog nama utk file/folder baru di dalam dir. */
