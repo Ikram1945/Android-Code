@@ -18,7 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import java.io.File
 
 /**
- * Preview layout XML statis — [MARKER: LAYOUT-PREVIEW-V2]
+ * Preview layout XML statis — [MARKER: LAYOUT-PREVIEW-V4]
  *
  * v1 gagal: LayoutInflater.inflate(XmlPullParser) MENOLAK parser XML teks —
  * di dalamnya parser di-cast ke XmlBlock$Parser (XML biner). "android.util.
@@ -32,6 +32,22 @@ import java.io.File
  * dan isinya SELALU versi sumber terkini (bukan sisa build terakhir).
  * Hasil compile di-cache: kunci = mtime layout + mtime terbaru di res/ +
  * mtime manifest; tak berubah -> APK temp lama dipakai lagi (instan).
+ *
+ * v3: res disalin dulu ke folder temp yang DIBERSIHKAN dari file non-resource
+ * (activity_editor.xml.bak, .bak-console, .bak-tabicon, dst.) — aapt2 compile
+ * --dir membaca SEMUA file di folder res sebagai resource, jadi file cadangan
+ * bertitik ganda itu terbaca sebagai resource layout yang sama dan link gagal
+ * "conflicting value". Build normal ApkBuild menyaringnya; preview kini juga.
+ * File proyek asli TIDAK disentuh — yang dibersihkan hanya salinan temp.
+ *
+ * v4: link kini menyertakan resource LIBRARY (lib.zip hasil merge AAR di
+ * cache resflat ApkBuild, filesDir/resflat/<kunci>/lib.zip — artefak build
+ * normal proyek). Tanpa itu tema proyek yang mewarisi Theme.MaterialComponents
+ * / AppCompat gagal link ("style attribute attr/colorPrimary not found",
+ * parent theme not found). Kunci folder resflat adalah hash daftar library
+ * yang hanya diketahui BuildPipeline, jadi mesin MEMINDAI semua lib.zip di
+ * resflat (terbaru dulu, maks 4) dan mencoba link satu per satu sampai ada
+ * yang lolos; proyek tanpa library di-link tanpa lib.zip seperti sebelumnya.
  *
  * Tag yang tak bisa dibuat (view kustom proyek, library yang tak ada di
  * classpath ApkBuild seperti ConstraintLayout) diganti placeholder berlabel
@@ -60,6 +76,7 @@ class LayoutPreviewActivity : AppCompatActivity() {
         private const val EXTRA_PKG = "pkg"
         private const val EXTRA_MIN_SDK = "minSdk"
         private const val EXTRA_TARGET_SDK = "targetSdk"
+        private const val EXTRA_RESFLAT = "resflat"
 
         /** Dipanggil sisi Java (EditorActivity). Semua parameter String/int polos. */
         @JvmStatic
@@ -67,7 +84,8 @@ class LayoutPreviewActivity : AppCompatActivity() {
             context: Context, layoutPath: String, title: String,
             aapt2Path: String, androidJarPath: String,
             resDirPath: String, manifestPath: String,
-            packageName: String, minSdk: Int, targetSdk: Int
+            packageName: String, minSdk: Int, targetSdk: Int,
+            resflatPath: String
         ): Intent {
             return Intent(context, LayoutPreviewActivity::class.java).apply {
                 putExtra(EXTRA_LAYOUT, layoutPath)
@@ -79,6 +97,7 @@ class LayoutPreviewActivity : AppCompatActivity() {
                 putExtra(EXTRA_PKG, packageName)
                 putExtra(EXTRA_MIN_SDK, minSdk)
                 putExtra(EXTRA_TARGET_SDK, targetSdk)
+                putExtra(EXTRA_RESFLAT, resflatPath)
             }
         }
     }
@@ -123,7 +142,8 @@ class LayoutPreviewActivity : AppCompatActivity() {
                 manifest = File(intent.getStringExtra(EXTRA_MANIFEST) ?: ""),
                 packageName = intent.getStringExtra(EXTRA_PKG) ?: "",
                 minSdk = intent.getIntExtra(EXTRA_MIN_SDK, 26),
-                targetSdk = intent.getIntExtra(EXTRA_TARGET_SDK, 34))
+                targetSdk = intent.getIntExtra(EXTRA_TARGET_SDK, 34),
+                resflatDir = File(intent.getStringExtra(EXTRA_RESFLAT) ?: ""))
         Thread {
             val result = PreviewEngine(this).inflate(req)
             runOnUiThread {
@@ -147,7 +167,7 @@ internal class PreviewEngine(private val base: Context) {
     class Request(
         val layoutFile: File, val aapt2: String, val androidJar: String,
         val resDir: File, val manifest: File, val packageName: String,
-        val minSdk: Int, val targetSdk: Int
+        val minSdk: Int, val targetSdk: Int, val resflatDir: File
     )
 
     class Result(val view: View?, val warnings: List<String>, val fatal: String?)
@@ -188,21 +208,67 @@ internal class PreviewEngine(private val base: Context) {
         val keyFile = File(dir, "key.txt")
         val key = req.layoutFile.absolutePath + "|" + req.layoutFile.lastModified() +
                 "|" + newestMtime(req.resDir) + "|" + req.manifest.lastModified()
-        if (apk.isFile && keyFile.isFile && keyFile.readText() == key) return apk
+        // Cache juga mencatat lib.zip pemenang: format "<key>|<path lib.zip>".
+        if (apk.isFile && keyFile.isFile) {
+            val parts = keyFile.readText().split("|", limit = 6)
+            if (parts.size == 6 && (parts[0] + "|" + parts[1] + "|" + parts[2] + "|" + parts[3]) == key
+                    && (parts[5].isEmpty() || File(parts[5]).isFile)) return apk
+        }
+
+        // Salin res ke folder bersih: buang file non-resource (nama bertitik ganda
+        // seperti *.xml.bak / *.xml.bak-console) yang oleh aapt2 --dir akan terbaca
+        // sebagai resource duplikat. File *.9.png (nine-patch) tetap sah.
+        val cleanRes = File(dir, "res-clean")
+        if (cleanRes.exists()) cleanRes.deleteRecursively()
+        req.resDir.copyRecursively(cleanRes, overwrite = true)
+        cleanRes.walkTopDown().forEach { f ->
+            if (f.isFile && !isValidResFile(f.name)) f.delete()
+        }
 
         val zip = File(dir, "res.zip")
-        var out = runTool(listOf(req.aapt2, "compile", "--dir", req.resDir.absolutePath,
+        val outCompile = runTool(listOf(req.aapt2, "compile", "--dir", cleanRes.absolutePath,
                 "-o", zip.absolutePath), dir)
-        if (out != null) { warnings += "aapt2 compile: " + out; return null }
-        out = runTool(listOf(req.aapt2, "link", "-o", apk.absolutePath,
-                "-I", req.androidJar,
-                "--manifest", req.manifest.absolutePath,
-                "--min-sdk-version", req.minSdk.toString(),
-                "--target-sdk-version", req.targetSdk.toString(),
-                zip.absolutePath), dir)
-        if (out != null) { warnings += "aapt2 link: " + out; return null }
-        keyFile.writeText(key)
-        return apk
+        if (outCompile != null) { warnings += "aapt2 compile: " + outCompile; return null }
+
+        // Link: sertakan lib.zip library (tema Material/AppCompat tinggal di sana).
+        // Urutan meniru build asli: lib.zip sbg basis, res user sbg overlay (-R).
+        val candidates = findLibZips(req.resflatDir)
+        val attempts: List<File?> = if (candidates.isEmpty()) listOf(null) else candidates
+        var firstErr: String? = null
+        for (lib in attempts) {
+            val args = mutableListOf(req.aapt2, "link", "-o", apk.absolutePath,
+                    "-I", req.androidJar,
+                    "--manifest", req.manifest.absolutePath,
+                    "--min-sdk-version", req.minSdk.toString(),
+                    "--target-sdk-version", req.targetSdk.toString(),
+                    "--auto-add-overlay")
+            if (lib != null) {
+                args += lib.absolutePath
+                args += "-R"
+            }
+            args += zip.absolutePath
+            val err = runTool(args, dir)
+            if (err == null) {
+                keyFile.writeText(key + "||" + (lib?.absolutePath ?: ""))
+                return apk
+            }
+            if (firstErr == null) firstErr = err
+        }
+        warnings += "aapt2 link: " + firstErr
+        return null
+    }
+
+    /** Semua lib.zip di cache resflat (filesDir/resflat/<kunci>/lib.zip), terbaru dulu, maks 4. */
+    private fun findLibZips(resflat: File): List<File> {
+        if (!resflat.isDirectory) return emptyList()
+        val found = mutableListOf<File>()
+        resflat.listFiles()?.forEach { sub ->
+            if (sub.isDirectory) {
+                val z = File(sub, "lib.zip")
+                if (z.isFile) found += z
+            }
+        }
+        return found.sortedByDescending { it.lastModified() }.take(4)
     }
 
     /** Jalan satu tool; null = sukses, selain itu potongan output utk laporan. */
@@ -214,6 +280,13 @@ internal class PreviewEngine(private val base: Context) {
         if (code == 0) return null
         val text = if (logFile.isFile) logFile.readText() else ""
         return "exit $code - " + text.takeLast(600).trim()
+    }
+
+    /** File resource sah: maksimal satu titik pada nama (nama.ekstensi); nine-patch pengecualian. */
+    private fun isValidResFile(name: String): Boolean {
+        if (name.startsWith(".")) return false
+        if (name.endsWith(".9.png")) return true
+        return name.count { it == '.' } <= 1
     }
 
     private fun newestMtime(dir: File): Long {

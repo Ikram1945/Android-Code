@@ -659,7 +659,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     }
 
     /**
-     * [LAYOUT-PREVIEW-V2] Buka preview statis layout XML (mesin Kotlin di paket preview;
+     * [LAYOUT-PREVIEW-V4] Buka preview statis layout XML (mesin Kotlin di paket preview;
      * Java -> Kotlin lewat Intent berisi String/int polos). Semua yang dibutuhkan mesin
      * diserahkan di sini: jalur aapt2 + android.jar dari toolchain, folder res + manifest
      * + package/sdk dari ProjectConfig. Mesin men-compile res proyek dengan aapt2 di
@@ -672,7 +672,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
                 tc.aapt2().getAbsolutePath(), tc.androidJar().getAbsolutePath(),
                 ProjectConfig.resDir(proj).getAbsolutePath(),
                 ProjectConfig.manifestFile(proj).getAbsolutePath(),
-                cfg.packageName, cfg.minSdk, cfg.targetSdk));
+                cfg.packageName, cfg.minSdk, cfg.targetSdk,
+                new File(getFilesDir(), "resflat").getAbsolutePath()));
     }
 
     /** dialog nama utk file/folder baru di dalam dir. */
