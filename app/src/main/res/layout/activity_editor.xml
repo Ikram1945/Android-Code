@@ -71,6 +71,15 @@
                 android:tint="?android:attr/textColorPrimary" />
 
             <ImageButton
+                android:id="@+id/btnCode"
+                style="@style/IconButton.SunnyGlow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:contentDescription="Snippet &amp; generate kode"
+                android:src="@drawable/ic_text"
+                android:tint="?android:attr/textColorPrimary" />
+
+            <ImageButton
                 android:id="@+id/btnLibs"
                 style="@style/IconButton.SunnyGlow"
                 android:layout_width="wrap_content"

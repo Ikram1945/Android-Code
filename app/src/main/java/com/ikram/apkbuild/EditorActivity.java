@@ -124,6 +124,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             startActivity(i);
         });
         binding.btnConfig.setOnClickListener(v -> openEditorSettingsMenu());
+        binding.btnCode.setOnClickListener(v -> promptCodeTools());
         binding.btnLibs.setOnClickListener(v -> promptLibraries());
         // (btnFont dihapus; ukuran font kini lewat menu Pengaturan editor & APK)
         binding.btnSave.setOnClickListener(v -> saveTab());
@@ -674,6 +675,89 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
                 ProjectConfig.manifestFile(proj).getAbsolutePath(),
                 cfg.packageName, cfg.minSdk, cfg.targetSdk,
                 new File(getFilesDir(), "resflat").getAbsolutePath()));
+    }
+
+    // ---- Snippet + Generate (mesin Kotlin: codegen.CodeGen) ---- [SNIPPET-GEN-V1]
+
+    /** Menu tombol Kode: pilih Snippet atau Generate utk file yang sedang dibuka. */
+    private void promptCodeTools() {
+        if (activeIndex < 0 || activeIndex >= openPaths.size()) { toast("Tidak ada file terbuka"); return; }
+        String name = new File(openPaths.get(activeIndex)).getName();
+        boolean kt = name.endsWith(".kt");
+        if (!kt && !name.endsWith(".java")) { toast("Snippet/Generate hanya utk file .java / .kt"); return; }
+        String[] items = {"Sisipkan Snippet", "Generate Kode"};
+        new AlertDialog.Builder(this)
+                .setTitle("Kode — " + name)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) promptSnippets(kt); else promptGenerate(kt);
+                })
+                .show();
+    }
+
+    private void promptSnippets(boolean kt) {
+        String[] labels = com.ikram.apkbuild.codegen.CodeGen.snippetLabels(kt);
+        new AlertDialog.Builder(this)
+                .setTitle("Snippet " + (kt ? "Kotlin" : "Java"))
+                .setItems(labels, (d, which) -> insertSnippet(kt, which))
+                .show();
+    }
+
+    /** Sisip snippet di kursor; placeholder utama CodeGen diseleksi sesudahnya. */
+    private void insertSnippet(boolean kt, int idx) {
+        String src = editor.getText().toString();
+        io.github.rosemoe.sora.text.Cursor cur = editor.getText().getCursor();
+        int line = cur.isSelected() ? cur.getRightLine() : cur.getLeftLine();
+        int col = cur.isSelected() ? cur.getRightColumn() : cur.getLeftColumn();
+        String indent = indentOfLine(src, line);
+        String text = com.ikram.apkbuild.codegen.CodeGen.snippetText(kt, idx, indent);
+        int[] sel = com.ikram.apkbuild.codegen.CodeGen.snippetSelection(kt, idx, indent);
+        int startOff = sel[0] >= 0 ? sel[0] : text.length();
+        editor.insertText(text, startOff);
+        if (sel[0] >= 0 && sel[1] > sel[0]) {
+            int[] a = offsetLineCol(text, sel[0], line, col);
+            int[] b = offsetLineCol(text, sel[1], line, col);
+            editor.setSelectionRegion(a[0], a[1], b[0], b[1]);
+        }
+    }
+
+    private void promptGenerate(boolean kt) {
+        String src = editor.getText().toString();
+        String[] fields = com.ikram.apkbuild.codegen.CodeGen.fieldSummary(src, kt);
+        if (fields.length == 0) { toast("Tidak ada field terdeteksi di file ini"); return; }
+        String[] labels = com.ikram.apkbuild.codegen.CodeGen.generateLabels(kt);
+        int[] kinds = com.ikram.apkbuild.codegen.CodeGen.generateKinds(kt);
+        new AlertDialog.Builder(this)
+                .setTitle("Generate (" + fields.length + " field)")
+                .setItems(labels, (d, which) -> {
+                    String code = com.ikram.apkbuild.codegen.CodeGen.generate(src, kt, kinds[which]);
+                    if (code.isEmpty()) { toast("Tidak bisa di-generate utk file ini"); return; }
+                    int off = com.ikram.apkbuild.codegen.CodeGen.classInsertOffset(src);
+                    int[] lc = offsetLineCol(src, off, 0, 0);
+                    editor.getText().insert(lc[0], lc[1], "\n" + code + "\n");
+                    editor.setSelection(lc[0], lc[1]);
+                })
+                .show();
+    }
+
+    /** Indent (spasi/tab awal) baris ke-`line` di sumber. */
+    private static String indentOfLine(String src, int line) {
+        int idx = 0, l = 0;
+        while (l < line && idx < src.length()) { if (src.charAt(idx) == '\n') l++; idx++; }
+        StringBuilder sb = new StringBuilder();
+        while (idx < src.length() && (src.charAt(idx) == ' ' || src.charAt(idx) == '\t')) {
+            sb.append(src.charAt(idx)); idx++;
+        }
+        return sb.toString();
+    }
+
+    /** Konversi offset char di `text` -> [line, col], dihitung dari posisi awal (baseLine, baseCol). */
+    private static int[] offsetLineCol(String text, int off, int baseLine, int baseCol) {
+        int l = baseLine, c = baseCol;
+        int n = Math.min(off, text.length());
+        for (int i = 0; i < n; i++) {
+            if (text.charAt(i) == '\n') { l++; c = 0; } else c++;
+        }
+        return new int[]{l, c};
     }
 
     /** dialog nama utk file/folder baru di dalam dir. */
