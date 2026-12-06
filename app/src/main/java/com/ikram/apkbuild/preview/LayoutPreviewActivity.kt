@@ -7,7 +7,6 @@ import android.content.res.AssetManager
 import android.content.res.Resources
 import android.os.Bundle
 import android.util.AttributeSet
-import android.util.Xml
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -16,47 +15,70 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import org.xmlpull.v1.XmlPullParser
 import java.io.File
-import java.io.FileInputStream
 
 /**
- * Preview layout XML statis (ala B2 riset fitur) — [MARKER: LAYOUT-PREVIEW-V1]
+ * Preview layout XML statis — [MARKER: LAYOUT-PREVIEW-V2]
  *
- * Cara kerja:
- *  - XML sumber di-inflate langsung dari file (XmlPullParser), BUKAN dari R proyek,
- *    jadi tidak butuh id resource apa pun.
- *  - Bila ada resources.ap_ hasil aapt2 link (di <modul>/build/), file itu dimuat
- *    lewat AssetManager.addAssetPath sehingga @color/@drawable/@string dan ?attr
- *    milik PROYEK ikut ter-resolve. Tanpa itu preview jatuh ke resource ApkBuild
- *    sendiri (widget framework tetap tampil, referensi proyek jadi peringatan).
- *  - Tag yang tak bisa dibuat (view kustom proyek, library yang tak ada di
- *    classpath ApkBuild seperti ConstraintLayout) diganti placeholder berlabel
- *    oleh PlaceholderFactory — satu view rusak tidak membunuh seluruh preview.
+ * v1 gagal: LayoutInflater.inflate(XmlPullParser) MENOLAK parser XML teks —
+ * di dalamnya parser di-cast ke XmlBlock$Parser (XML biner). "android.util.
+ * XmlPullAttributes cannot be cast to android.content.res.XmlBlock$Parser"
+ * adalah bukti persisnya; XML sumber mentah memang tak bisa di-inflate langsung.
  *
- * BATASAN v1 (sengaja): tanpa kelas proyek (custom view selalu placeholder),
- * tanpa data-binding (<layout>), root <merge> gagal, tema dipatok Material
- * DayNight, inflate di thread UI (layout besar bisa terasa berat sesaat).
+ * v2 meniru cara Android Studio: layout (dan seluruh res proyek) di-compile
+ * dulu dengan aapt2 toolchain ApkBuild sendiri menjadi APK temp kecil, lalu
+ * APK itu dimuat lewat AssetManager.addAssetPath dan di-inflate dari resource
+ * id-nya — XML biner asli, atribut/tema/referensi proyek ter-resolve penuh,
+ * dan isinya SELALU versi sumber terkini (bukan sisa build terakhir).
+ * Hasil compile di-cache: kunci = mtime layout + mtime terbaru di res/ +
+ * mtime manifest; tak berubah -> APK temp lama dipakai lagi (instan).
+ *
+ * Tag yang tak bisa dibuat (view kustom proyek, library yang tak ada di
+ * classpath ApkBuild seperti ConstraintLayout) diganti placeholder berlabel
+ * oleh PlaceholderFactory — satu view rusak tidak membunuh seluruh preview.
+ *
+ * Semua pekerjaan berat jalan di thread latar; UI hanya memasang hasil.
+ *
+ * BATASAN v2: data-binding (<layout>) tetap tak didukung; inflate biner bisa
+ * gagal bila layout mereferensikan resource yang belum ada (pesan aapt2 /
+ * InflateException ditampilkan apa adanya).
  *
  * ATURAN KOTLIN: file ini TIDAK mereferensikan kelas Java proyek sama sekali
- * (hanya framework + library + stdlib) — Java yang memanggil Kotlin lewat
- * LayoutPreviewActivity.intent(...) berisi String polos. Aman utk urutan
- * kompilasi Kotlin-sebelum-Java.
+ * (hanya framework + library + stdlib). Sisi Java (EditorActivity) menyerahkan
+ * jalur aapt2/android.jar/res/manifest + package + sdk sebagai String/int
+ * polos lewat intent(...).
  */
 class LayoutPreviewActivity : AppCompatActivity() {
 
     companion object {
         private const val EXTRA_LAYOUT = "layout"
-        private const val EXTRA_RES_APK = "resApk"
         private const val EXTRA_TITLE = "title"
+        private const val EXTRA_AAPT2 = "aapt2"
+        private const val EXTRA_ANDROID_JAR = "androidJar"
+        private const val EXTRA_RES_DIR = "resDir"
+        private const val EXTRA_MANIFEST = "manifest"
+        private const val EXTRA_PKG = "pkg"
+        private const val EXTRA_MIN_SDK = "minSdk"
+        private const val EXTRA_TARGET_SDK = "targetSdk"
 
-        /** Dipanggil sisi Java (EditorActivity). Semua parameter String polos. */
+        /** Dipanggil sisi Java (EditorActivity). Semua parameter String/int polos. */
         @JvmStatic
-        fun intent(context: Context, layoutPath: String, resApkPath: String?, title: String): Intent {
+        fun intent(
+            context: Context, layoutPath: String, title: String,
+            aapt2Path: String, androidJarPath: String,
+            resDirPath: String, manifestPath: String,
+            packageName: String, minSdk: Int, targetSdk: Int
+        ): Intent {
             return Intent(context, LayoutPreviewActivity::class.java).apply {
                 putExtra(EXTRA_LAYOUT, layoutPath)
-                putExtra(EXTRA_RES_APK, resApkPath ?: "")
                 putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_AAPT2, aapt2Path)
+                putExtra(EXTRA_ANDROID_JAR, androidJarPath)
+                putExtra(EXTRA_RES_DIR, resDirPath)
+                putExtra(EXTRA_MANIFEST, manifestPath)
+                putExtra(EXTRA_PKG, packageName)
+                putExtra(EXTRA_MIN_SDK, minSdk)
+                putExtra(EXTRA_TARGET_SDK, targetSdk)
             }
         }
     }
@@ -64,7 +86,6 @@ class LayoutPreviewActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layoutPath = intent.getStringExtra(EXTRA_LAYOUT) ?: ""
-        val resApkPath = intent.getStringExtra(EXTRA_RES_APK) ?: ""
         val name = intent.getStringExtra(EXTRA_TITLE) ?: File(layoutPath).name
         title = "Preview: $name"
 
@@ -74,11 +95,10 @@ class LayoutPreviewActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
         }
         val header = TextView(this).apply {
-            text = name + if (resApkPath.isNotEmpty()) "\nresource: resources.ap_ proyek" else "\nresource: bawaan ApkBuild (proyek belum di-build?)"
+            text = "$name\nmenyusun preview (aapt2)…"
             textSize = 12f
         }
         root.addView(header)
-
         val previewBox = FrameLayout(this)
         val warningsView = TextView(this).apply {
             textSize = 12f
@@ -95,68 +115,122 @@ class LayoutPreviewActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
 
-        val result = PreviewEngine(this).inflate(
-                File(layoutPath),
-                if (resApkPath.isEmpty()) null else File(resApkPath))
-        if (result.view != null) {
-            previewBox.addView(result.view)
-        }
-        val sb = StringBuilder()
-        if (result.fatal != null) sb.append("GAGAL: ").append(result.fatal).append('\n')
-        for (w in result.warnings) sb.append("• ").append(w).append('\n')
-        warningsView.text = if (sb.isEmpty()) "Semua view berhasil dibuat." else sb.toString().trim()
+        val req = PreviewEngine.Request(
+                layoutFile = File(layoutPath),
+                aapt2 = intent.getStringExtra(EXTRA_AAPT2) ?: "",
+                androidJar = intent.getStringExtra(EXTRA_ANDROID_JAR) ?: "",
+                resDir = File(intent.getStringExtra(EXTRA_RES_DIR) ?: ""),
+                manifest = File(intent.getStringExtra(EXTRA_MANIFEST) ?: ""),
+                packageName = intent.getStringExtra(EXTRA_PKG) ?: "",
+                minSdk = intent.getIntExtra(EXTRA_MIN_SDK, 26),
+                targetSdk = intent.getIntExtra(EXTRA_TARGET_SDK, 34))
+        Thread {
+            val result = PreviewEngine(this).inflate(req)
+            runOnUiThread {
+                if (isFinishing) return@runOnUiThread
+                header.text = "$name\nsumber: XML proyek, di-compile aapt2 saat preview"
+                if (result.view != null) previewBox.addView(result.view)
+                val sb = StringBuilder()
+                if (result.fatal != null) sb.append("GAGAL: ").append(result.fatal).append('\n')
+                for (w in result.warnings) sb.append("• ").append(w).append('\n')
+                warningsView.text = if (sb.isEmpty()) "Semua view berhasil dibuat." else sb.toString().trim()
+            }
+        }.start()
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 }
 
-/** Mesin inflate: konteks ber-resource proyek + factory placeholder. */
+/** Mesin preview: compile res proyek via aapt2 -> APK temp -> inflate biner. */
 internal class PreviewEngine(private val base: Context) {
+
+    class Request(
+        val layoutFile: File, val aapt2: String, val androidJar: String,
+        val resDir: File, val manifest: File, val packageName: String,
+        val minSdk: Int, val targetSdk: Int
+    )
 
     class Result(val view: View?, val warnings: List<String>, val fatal: String?)
 
-    fun inflate(layoutFile: File, resApk: File?): Result {
+    fun inflate(req: Request): Result {
         val warnings = linkedSetOf<String>()
-        if (!layoutFile.isFile) return Result(null, emptyList(), "file tidak ditemukan: ${layoutFile.path}")
-        val ctx = projectContext(resApk, warnings)
+        if (!req.layoutFile.isFile) return Result(null, emptyList(), "file tidak ditemukan: ${req.layoutFile.path}")
+        if (req.aapt2.isEmpty() || !File(req.aapt2).isFile) {
+            return Result(null, emptyList(), "aapt2 toolchain tidak ditemukan - buka editor sampai toolchain SIAP dulu")
+        }
+        val apk = try {
+            buildTempApk(req, warnings) ?: return Result(null, warnings.toList(), "aapt2 gagal (lihat peringatan)")
+        } catch (t: Throwable) {
+            return Result(null, warnings.toList(), "aapt2: ${t.javaClass.simpleName}: ${t.message}")
+        }
+        val ctx = loadContext(apk, warnings)
+        val res = ctx.resources
+        val baseName = req.layoutFile.name.removeSuffix(".xml")
+        val resId = if (req.packageName.isEmpty()) 0 else res.getIdentifier(baseName, "layout", req.packageName)
+        if (resId == 0) {
+            return Result(null, warnings.toList(), "layout '$baseName' tidak ditemukan di hasil link aapt2")
+        }
         val inflater = LayoutInflater.from(ctx).cloneInContext(ctx)
         inflater.factory2 = PlaceholderFactory(inflater, warnings)
         return try {
-            val parser = Xml.newPullParser()
-            FileInputStream(layoutFile).use { input ->
-                parser.setInput(input, "UTF-8")
-                var ev = parser.eventType
-                while (ev != XmlPullParser.START_TAG && ev != XmlPullParser.END_DOCUMENT) {
-                    ev = parser.next()
-                }
-                if (ev != XmlPullParser.START_TAG) {
-                    return Result(null, warnings.toList(), "tidak ada elemen root di XML")
-                }
-                if (parser.name == "layout") {
-                    warnings += "file data-binding (<layout>) belum didukung v1 - yang di-inflate isinya saja bila bisa"
-                }
-                val host = FrameLayout(ctx)
-                val view = inflater.inflate(parser, host, false)
-                Result(view, warnings.toList(), null)
-            }
+            val host = FrameLayout(ctx)
+            val view = inflater.inflate(resId, host, false)
+            Result(view, warnings.toList(), null)
         } catch (t: Throwable) {
             Result(null, warnings.toList(), "${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
-    /** Bungkus konteks: resource proyek (resources.ap_) bila ada, tema Material di atasnya. */
+    /** Compile + link res proyek menjadi APK temp; cache berdasarkan mtime. */
+    private fun buildTempApk(req: Request, warnings: MutableSet<String>): File? {
+        val dir = File(base.cacheDir, "layout-preview").apply { mkdirs() }
+        val apk = File(dir, "preview.apk")
+        val keyFile = File(dir, "key.txt")
+        val key = req.layoutFile.absolutePath + "|" + req.layoutFile.lastModified() +
+                "|" + newestMtime(req.resDir) + "|" + req.manifest.lastModified()
+        if (apk.isFile && keyFile.isFile && keyFile.readText() == key) return apk
+
+        val zip = File(dir, "res.zip")
+        var out = runTool(listOf(req.aapt2, "compile", "--dir", req.resDir.absolutePath,
+                "-o", zip.absolutePath), dir)
+        if (out != null) { warnings += "aapt2 compile: " + out; return null }
+        out = runTool(listOf(req.aapt2, "link", "-o", apk.absolutePath,
+                "-I", req.androidJar,
+                "--manifest", req.manifest.absolutePath,
+                "--min-sdk-version", req.minSdk.toString(),
+                "--target-sdk-version", req.targetSdk.toString(),
+                zip.absolutePath), dir)
+        if (out != null) { warnings += "aapt2 link: " + out; return null }
+        keyFile.writeText(key)
+        return apk
+    }
+
+    /** Jalan satu tool; null = sukses, selain itu potongan output utk laporan. */
+    private fun runTool(args: List<String>, dir: File): String? {
+        val logFile = File(dir, "tool.log")
+        val pb = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(logFile)
+        val proc = pb.start()
+        val code = proc.waitFor()
+        if (code == 0) return null
+        val text = if (logFile.isFile) logFile.readText() else ""
+        return "exit $code - " + text.takeLast(600).trim()
+    }
+
+    private fun newestMtime(dir: File): Long {
+        var best = 0L
+        dir.walkTopDown().forEach { f -> if (f.isFile && f.lastModified() > best) best = f.lastModified() }
+        return best
+    }
+
+    /** Muat APK temp sebagai resource konteks ini, tema Material di atasnya. */
     @Suppress("DEPRECATION")
-    private fun projectContext(resApk: File?, warnings: MutableSet<String>): Context {
-        if (resApk == null || !resApk.isFile) {
-            warnings += "resources.ap_ tidak ditemukan - bangun proyek sekali agar warna/drawable/string proyek ikut tampil"
-            return themed(base)
-        }
+    private fun loadContext(apk: File, warnings: MutableSet<String>): Context {
         return try {
             val am = AssetManager::class.java.getDeclaredConstructor().newInstance()
             val cookie = AssetManager::class.java
                     .getMethod("addAssetPath", String::class.java)
-                    .invoke(am, resApk.absolutePath) as Int
-            if (cookie == 0) throw IllegalStateException("addAssetPath menolak resources.ap_")
+                    .invoke(am, apk.absolutePath) as Int
+            if (cookie == 0) throw IllegalStateException("addAssetPath menolak APK preview")
             val res = Resources(am, base.resources.displayMetrics, base.resources.configuration)
             val themeId = com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar
             object : ContextWrapper(base) {
@@ -171,18 +245,14 @@ internal class PreviewEngine(private val base: Context) {
                 }
             }
         } catch (t: Throwable) {
-            warnings += "gagal memuat resource proyek (${t.message}) - memakai resource ApkBuild"
-            themed(base)
-        }
-    }
-
-    private fun themed(ctx: Context): Context {
-        return try {
-            android.view.ContextThemeWrapper(ctx,
-                    com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar)
-        } catch (t: Throwable) {
-            android.view.ContextThemeWrapper(ctx,
-                    androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
+            warnings += "gagal memuat APK preview (${t.message}) - memakai resource ApkBuild"
+            try {
+                android.view.ContextThemeWrapper(base,
+                        com.google.android.material.R.style.Theme_MaterialComponents_DayNight_NoActionBar)
+            } catch (t2: Throwable) {
+                android.view.ContextThemeWrapper(base,
+                        androidx.appcompat.R.style.Theme_AppCompat_DayNight_NoActionBar)
+            }
         }
     }
 }
