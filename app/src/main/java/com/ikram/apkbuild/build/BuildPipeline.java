@@ -28,6 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -83,6 +86,20 @@ public class BuildPipeline {
     // entri 64 jar 3-4x per dex stage dan libHash meng-hash ulang isi jar tiap build.
     private static final ConcurrentHashMap<String, String> LIB_HASH_MEMO = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Set<String>> CLASS_NAMES_CACHE = new ConcurrentHashMap<>();
+
+    // FP-PAR-V1: hashing fingerprint per-file paralel, hasil gabungan tetap urutan serial persis.
+    // Pool statis daemon supaya thread tak dibuat ulang tiap fingerprint; dibatasi 8 karena
+    // storage/FUSE HP tak selalu untung dari konkurensi lebih tinggi dan tiap md5 memakai buffer
+    // 256 KB. Tugas hanya membaca file + mengisi memo thread-safe, tak pernah memanggil
+    // fingerprint lain (tak ada risiko deadlock pool bersarang).
+    private static final int FP_HASH_THREADS =
+            Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors()));
+    private static final ExecutorService FP_HASH_POOL =
+            Executors.newFixedThreadPool(FP_HASH_THREADS, r -> {
+                Thread t = new Thread(r, "apkbuild-fp-hash");
+                t.setDaemon(true);
+                return t;
+            });
 
     /** Kunci cache jar library: canonical path + size + mtime (stamp = penjaga basi). */
     private static String jarCacheKey(File jar) {
@@ -337,7 +354,9 @@ public class BuildPipeline {
                 + (jniSrc != null ? dirFingerprint(java.util.Collections.singletonList(jniSrc)) : "");
         // AAR lokal di-hash UTUH (bukan hanya classes.jar): assets/ + jni/ di dalamnya tak terwakili
         // oleh classes.jar. Pakai hash isi (hashOf, bukan mtime) sesuai ATURAN README anti "cache hantu".
-        for (File a : localAarFiles) fp += hashOf(a) + "|";
+        FpBuilder localAarFp = new FpBuilder();
+        for (File a : localAarFiles) localAarFp.appendHashOf(a).append('|');
+        fp += localAarFp.build();
         boolean hasPrevCache = outApk.exists() && outApk.length() > 0 && fpFile.exists();
         if (hasPrevCache && fp.equals(read(fpFile))) {
             log.log("[cache] tidak ada perubahan -> APK sudah terbaru (skip)");
@@ -436,14 +455,14 @@ public class BuildPipeline {
                 // WAJIB hash gen/ juga: stageCompile membaca work/gen (R.java + *Binding.java) untuk
                 // membentuk R.jar + daftar source. Kalau gen/ tak di-hash, stage ini bisa dianggap
                 // UPTODATE padahal gen/ basi -> R.jar basi -> id/string baru hilang (FC findViewById).
-                StringBuilder sb = new StringBuilder();
+                FpBuilder sb = new FpBuilder();
                 measureBegin("resource.out"); long m0 = System.currentTimeMillis();
-                sb.append("ap:").append(cachedHash(ap_));
+                sb.append("ap:").appendCachedHash(ap_);
                 File rj = new File(work, "R.jar");
-                if (rj.isFile()) sb.append("|rjar:").append(cachedHash(rj));
+                if (rj.isFile()) sb.append("|rjar:").appendCachedHash(rj);
                 // gen/ lewat genHash (size+mtime), bukan md5 isi: 55 MB tak perlu dibaca tiap build.
                 sb.append("|gen:").append(genHash(new File(work, "gen")));
-                String r = Util.hashString(sb.toString());
+                String r = sb.hash();
                 log.log("[time] fp-detail[resource.out]: " + measureEnd("resource.out", System.currentTimeMillis() - m0));
                 return r;
             }
@@ -490,11 +509,11 @@ public class BuildPipeline {
             stages.add(new Stage() {
                 public String name() { return "compileKotlin"; }
                 public String inputFp() {
-                    StringBuilder sb = new StringBuilder();
-                    for (File f : ktSources) sb.append(relPath(srcDir, f)).append(':').append(cachedHash(f)).append('|');
+                    FpBuilder sb = new FpBuilder();
+                    for (File f : ktSources) sb.append(relPath(srcDir, f)).append(':').appendCachedHash(f).append('|');
                     // Interop: .java = resolution input kotlinc -> edit Java harus re-run Kotlin.
-                    for (File f : javaSources) sb.append(relPath(srcDir, f)).append(':').append(cachedHash(f)).append('|');
-                    for (File l : stLibJars) sb.append("lib:").append(cachedHash(l)).append('|');
+                    for (File f : javaSources) sb.append(relPath(srcDir, f)).append(':').appendCachedHash(f).append('|');
+                    for (File l : stLibJars) sb.append("lib:").appendCachedHash(l).append('|');
                     // FIX-KT-R: R WAJIB masuk fingerprint Kotlin. .kt memakai R.id/R.layout/R.string
                     // dan Java meng-INLINE `public static final int R.id.X` jadi literal di bytecode
                     // .class Kotlin. Tanpa R di fingerprint: resource berubah (mis. tambah id radio)
@@ -503,19 +522,19 @@ public class BuildPipeline {
                     // ClassCastException di runtime. Sumber R: R.jar (bytecode), resources.ap_ (id
                     // terkini), gen/ (R.java + ViewBinding).
                     File rjFp = new File(work, "R.jar");
-                    if (rjFp.isFile()) sb.append("rjar:").append(cachedHash(rjFp)).append('|');
+                    if (rjFp.isFile()) sb.append("rjar:").appendCachedHash(rjFp).append('|');
                     // resap DI-BUANG dari fp Kotlin (R.jar sudah mewakili tabel id); lihat catatan ap_.
                     File genFp = new File(work, "gen");
                     if (genFp.isDirectory()) sb.append("gen:").append(genHash(genFp)).append('|');
                     sb.append("lv:").append(javaLevel);
-                    return Util.hashString(sb.toString());
+                    return sb.hash();
                 }
                 public String outputFp() {
                     if (!ktOutDir.isDirectory()) return null;
-                    StringBuilder sb = new StringBuilder();
+                    FpBuilder sb = new FpBuilder();
                     for (File f : listFilesRec(ktOutDir)) if (f.getName().endsWith(".class"))
-                        sb.append(relPath(ktOutDir, f)).append(':').append(cachedHash(f)).append('|');
-                    return sb.length() == 0 ? null : Util.hashString(sb.toString());
+                        sb.append(relPath(ktOutDir, f)).append(':').appendCachedHash(f).append('|');
+                    return sb.isEmpty() ? null : sb.hash();
                 }
                 public void beforeRun(StageRunner r) { hashMemo.clear(); }
                 public boolean run() {
@@ -614,21 +633,21 @@ public class BuildPipeline {
             public String name() { return "compileJava"; }
             public String inputFp() {
                 measureBegin("compileJava.in"); long m0 = System.currentTimeMillis();
-                StringBuilder sb = new StringBuilder();
+                FpBuilder sb = new FpBuilder();
                 for (File f : listFilesRec(srcDir)) if (f.getName().endsWith(".java") || f.getName().endsWith(".kt"))
-                    sb.append(relPath(srcDir, f)).append(':').append(cachedHash(f)).append('|');
+                    sb.append(relPath(srcDir, f)).append(':').appendCachedHash(f).append('|');
                 File kc = new File(work, "kotlin-classes");
                 if (kc.isDirectory()) for (File f : listFilesRec(kc)) if (f.getName().endsWith(".class"))
-                    sb.append("kc:").append(relPath(kc, f)).append(':').append(cachedHash(f)).append('|');
+                    sb.append("kc:").append(relPath(kc, f)).append(':').appendCachedHash(f).append('|');
                 // Sumber R: R.jar (bytecode R.java app + library) + gen/ bila ada (ViewBinding .java).
                 // JANGAN andalkan gen/ saja: saat link di-reuse gen/ kosong, dan fingerprint jadi tak
                 // stabil (berubah tiap build walau tak ada yang berubah) -> cache tak pernah cocok.
                 File rj = new File(work, "R.jar");
-                if (rj.isFile()) sb.append("rjar:").append(cachedHash(rj)).append('|');
+                if (rj.isFile()) sb.append("rjar:").appendCachedHash(rj).append('|');
                 sb.append("gen:").append(genHash(new File(work, "gen"))).append('|');
-                for (File l : stLibJars) sb.append("lib:").append(cachedHash(l)).append('|');
+                for (File l : stLibJars) sb.append("lib:").appendCachedHash(l).append('|');
                 sb.append("lv:").append(javaLevel);
-                String r = Util.hashString(sb.toString());
+                String r = sb.hash();
                 log.log("[time] fp-detail[compileJava.in]: " + measureEnd("compileJava.in", System.currentTimeMillis() - m0));
                 return r;
             }
@@ -647,10 +666,10 @@ public class BuildPipeline {
                     if (prev != null) { memoOutFp.put("compileJava", prev); return prev; }
                 }
                 measureBegin("compileJava.out"); long m0 = System.currentTimeMillis();
-                StringBuilder sb = new StringBuilder();
+                FpBuilder sb = new FpBuilder();
                 for (File f : listFilesRec(cd)) if (f.getName().endsWith(".class"))
-                    sb.append(relPath(cd, f)).append(':').append(cachedHash(f)).append('|');
-                String r = sb.length() == 0 ? null : Util.hashString(sb.toString());
+                    sb.append(relPath(cd, f)).append(':').appendCachedHash(f).append('|');
+                String r = sb.isEmpty() ? null : sb.hash();
                 log.log("[time] fp-detail[compileJava.out]: " + measureEnd("compileJava.out", System.currentTimeMillis() - m0));
                 if (r != null) memoOutFp.put("compileJava", r);
                 return r;
@@ -669,21 +688,21 @@ public class BuildPipeline {
                 File cd = classesDir();
                 if (!cd.isDirectory()) return null;
                 measureBegin("dex.in"); long m0 = System.currentTimeMillis();
-                StringBuilder sb = new StringBuilder();
+                FpBuilder sb = new FpBuilder();
                 for (File f : listFilesRec(cd)) if (f.getName().endsWith(".class"))
-                    sb.append(relPath(cd, f)).append(':').append(cachedHash(f)).append('|');
+                    sb.append(relPath(cd, f)).append(':').appendCachedHash(f).append('|');
                 File kc2 = new File(work, "kotlin-classes");
                 if (kc2.isDirectory()) for (File f : listFilesRec(kc2)) if (f.getName().endsWith(".class"))
-                    sb.append("kc:").append(relPath(kc2, f)).append(':').append(cachedHash(f)).append('|');
-                for (File l : stLibJars) sb.append("lib:").append(cachedHash(l)).append('|');
+                    sb.append("kc:").append(relPath(kc2, f)).append(':').appendCachedHash(f).append('|');
+                for (File l : stLibJars) sb.append("lib:").appendCachedHash(l).append('|');
                 sb.append("min:").append(minApi);
                 // Sisa dex lama di work/dex (belum ditulis ulang tahap ini) ikut dipertimbangkan: kalau
                 // clearDexDir gagal menghapus, dir baru dipakai -> input ini harus berubah agar bukan skip.
                 File old = new File(work, "dex");
                 File[] ofs = old.listFiles();
                 if (ofs != null) for (File f : ofs) if (f.getName().endsWith(".dex"))
-                    sb.append("old:").append(f.getName()).append(':').append(cachedHash(f)).append('|');
-                String r = Util.hashString(sb.toString());
+                    sb.append("old:").append(f.getName()).append(':').appendCachedHash(f).append('|');
+                String r = sb.hash();
                 log.log("[time] fp-detail[dex.in]: " + measureEnd("dex.in", System.currentTimeMillis() - m0));
                 return r;
             }
@@ -694,11 +713,11 @@ public class BuildPipeline {
                 File dd = resolveDexDir();
                 if (dd == null) return null;
                 measureBegin("dex.out"); long m0 = System.currentTimeMillis();
-                StringBuilder sb = new StringBuilder();
+                FpBuilder sb = new FpBuilder();
                 sb.append("dir:").append(dd.getName()).append('|');
                 for (File f : listFilesRec(dd)) if (f.getName().endsWith(".dex"))
-                    sb.append(f.getName()).append(':').append(cachedHash(f)).append('|');
-                String r = sb.length() == 0 ? null : Util.hashString(sb.toString());
+                    sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
+                String r = sb.isEmpty() ? null : sb.hash();
                 log.log("[time] fp-detail[dex.out]: " + measureEnd("dex.out", System.currentTimeMillis() - m0));
                 return r;
             }
@@ -903,17 +922,17 @@ public class BuildPipeline {
         // "resFp#count" -> saat resource sama tapi isi R.java beda (field baru,
         // jumlah file sama) R.jar lama dipakai -> ECJ resolve R cacat -> runtime
         // findViewById() null (id tak ada di R.jar). Kini isi ikut di-hash.
-        StringBuilder rFpB = new StringBuilder(String.valueOf(lastResFp));
-        rFpB.append('#').append(rJavaFiles.size());
-        for (File f : rJavaFiles) rFpB.append('#').append(cachedHash(f));
+        FpBuilder rFpB = new FpBuilder();
+        rFpB.append(String.valueOf(lastResFp)).append('#').append(rJavaFiles.size());
+        for (File f : rJavaFiles) rFpB.append('#').appendCachedHash(f);
         // Sertakan resources.ap_ yang SEDANG dipakai. Tanpa ini, saat R.java kosong (gen/ dihapus
         // oleh build yang gagal) rFp cuma "lastResFp#0" -> nilainya sama untuk build mana pun yang
         // resource-nya kebetulan ber-fp sama, sehingga R.jar LAMA dipertahankan walau tabel id di
         // resources.ap_ sudah berbeda. Akibatnya R.id di .dex != id di resources.arsc ->
         // findViewById() mengembalikan null -> NullPointerException saat activity dibuka.
         File apForFp = new File(work, "resources.ap_");
-        if (rJavaFiles.isEmpty() && apForFp.isFile()) rFpB.append('#').append(cachedHash(apForFp));
-        String rFp = Util.hashString(rFpB.toString());
+        if (rJavaFiles.isEmpty() && apForFp.isFile()) rFpB.append('#').appendCachedHash(apForFp);
+        String rFp = rFpB.hash();
         boolean rJarCached = rJar.exists() && rFp.equals(read(rFpFile));
         // === MEKANISME TERBALIK: id null saat TAMBAH maupun HAPUS resource ===
         // Java meng-INLINE `public static final int R.id.X` menjadi LITERAL di bytecode setiap
@@ -1063,8 +1082,11 @@ public class BuildPipeline {
         // Sekarang: bila ECJ gagal, manifest tetap memuat hash LAMA -> file gagal tetap "changed"
         // -> di-ECJ ulang build berikutnya; file yang sukses tetap tercatat (inkremental).
         java.util.function.Supplier<Boolean> writeManifestAfterSuccess = () -> {
+            // FP-PAR-V1: hash sumber paralel, urutan baris manifest persis srcJava.
+            List<String> hashes = fpHashes(srcJava);
             StringBuilder sb = new StringBuilder();
-            for (File f : srcJava) sb.append(sourceRel(f, root)).append('\t').append(fpHash(f)).append('\n');
+            for (int i = 0; i < srcJava.size(); i++)
+                sb.append(sourceRel(srcJava.get(i), root)).append('\t').append(hashes.get(i)).append('\n');
             write(classManifest, sb.toString());
             return true;
         };
@@ -1491,9 +1513,9 @@ public class BuildPipeline {
         java.util.List<File> rf = new java.util.ArrayList<File>();
         collectRFiles(rJavaDir, rf);
         if (rf.isEmpty()) return "-";
-        StringBuilder sb = new StringBuilder();
-        for (File f : rf) sb.append(relPath(rJavaDir, f)).append(':').append(cachedHash(f)).append('|');
-        return Util.hashString(sb.toString());
+        FpBuilder sb = new FpBuilder();
+        for (File f : rf) sb.append(relPath(rJavaDir, f)).append(':').appendCachedHash(f).append('|');
+        return sb.hash();
     }
 
     /** Sidik isi R.java yang menghasilkan R.jar saat terakhir dibangun (pasangan rjarApFpFile). */
@@ -1546,9 +1568,9 @@ public class BuildPipeline {
 
     /** Fingerprint isi daftar dir res (path + length + mtime) — utk cache merge/compile. */
     private String dirFingerprint(List<File> dirs) {
-        StringBuilder sb = new StringBuilder();
+        FpBuilder sb = new FpBuilder();
         for (File d : dirs) addFp(d, sb);
-        return Util.hashString(sb.toString());
+        return sb.hash();
     }
 
     /** Sentinel isi dir res library: jumlah file + total byte. Berubah bila ekstraksi terpotong. */
@@ -1579,10 +1601,19 @@ public class BuildPipeline {
         List<String[]> out = new ArrayList<>();
         if (resolvedLibs == null) return out;
         File libresRoot = new File(ctx.getFilesDir(), "libres");
-        for (File cj : resolvedLibs) {
-            File aar = findAar(cj);
+        // FP-PAR-V1: hash isi AAR (kunci cache libres) paralel; ekstraksi/log di bawah tetap
+        // serial dengan urutan resolvedLibs persis seperti semula.
+        List<File> aars = new ArrayList<>();
+        for (File cj : resolvedLibs) aars.add(findAar(cj));
+        List<File> aarFiles = new ArrayList<>();
+        for (File aar : aars) if (aar != null) aarFiles.add(aar);
+        List<String> aarHashes = rawHashes(aarFiles);
+        int aarHashIdx = 0;
+        for (int libIdx = 0; libIdx < resolvedLibs.size(); libIdx++) {
+            File cj = resolvedLibs.get(libIdx);
+            File aar = aars.get(libIdx);
             if (aar == null) continue;
-            String h = hashOf(aar);
+            String h = aarHashes.get(aarHashIdx++);
             File target = new File(libresRoot, h);
             File marker = new File(target, ".extracted");
             File rd = new File(target, "res");
@@ -2057,15 +2088,19 @@ public class BuildPipeline {
         List<String> args = new ArrayList<>();
         args.add(String.valueOf(javaLevel));
         args.add(classesDir.getAbsolutePath());
-        StringBuilder cp = new StringBuilder(classesDir.getAbsolutePath());  // class lama utk resolve saat subset
-        cp.append(':').append(tc.androidJar().getAbsolutePath());
-        if (tc.coreStubsJar() != null && tc.coreStubsJar().exists()) cp.append(':').append(tc.coreStubsJar().getAbsolutePath());
+        // FP-PAR-V1: dedupe classpath ECJ per canonical path persis (pola KT-WARM-V1),
+        // urutan dipertahankan. JANGAN dedupe per nama/kemiripan jar.
+        StringBuilder cp = new StringBuilder();
+        java.util.Set<String> cpSeen = new java.util.HashSet<String>();
+        appendCp(cp, cpSeen, classesDir);  // class lama utk resolve saat subset
+        appendCp(cp, cpSeen, tc.androidJar());
+        if (tc.coreStubsJar() != null && tc.coreStubsJar().exists()) appendCp(cp, cpSeen, tc.coreStubsJar());
         // interop Java -> Kotlin: kotlin-classes/ (hasil compileKotlin) di classpath ECJ.
         File kc = new File(work, "kotlin-classes");
-        if (kc.isDirectory()) cp.append(':').append(kc.getAbsolutePath());
-        for (File l : libJars) cp.append(':').append(l.getAbsolutePath());
+        if (kc.isDirectory()) appendCp(cp, cpSeen, kc);
+        for (File l : libJars) appendCp(cp, cpSeen, l);
         // Jar compile-only (mis. R.jar): ada di classpath, TIDAK di dex-library.
-        for (File l : compileOnlyJars) cp.append(':').append(l.getAbsolutePath());
+        for (File l : compileOnlyJars) appendCp(cp, cpSeen, l);
         args.add(cp.toString());
         for (File f : files) args.add(f.getAbsolutePath());
         boolean wantFork = cfg != null && ("fork".equals(cfg.javaExec) || "forkworker".equals(cfg.javaExec));
@@ -2101,6 +2136,7 @@ public class BuildPipeline {
         // dex-library" yang muncul walau semua barisnya "cache". JANGAN pakai memo untuk jar yang
         // bisa ditulis ulang (tak ada di sini); kalau suatu saat ada, hashOf segar wajib dipakai.
         long tHash = System.currentTimeMillis();
+        warmLibHashes(libJars); // FP-PAR-V1: memo dingin diisi paralel, loop di bawah tinggal hit
         for (File jar : libJars) {
             String h = libHash(jar);
             File cachedDir = new File(libDexRoot, h);
@@ -2155,6 +2191,25 @@ public class BuildPipeline {
             LIB_HASH_MEMO.putIfAbsent(key, h);
         }
         return h;
+    }
+
+    /** FP-PAR-V1: isi memo libHash untuk jar yang belum termemo secara paralel. Nilai hash
+     *  dan aturan sentinel persis libHash(); jar yang sudah termemo tidak dibaca ulang. */
+    private void warmLibHashes(List<File> jars) {
+        Map<String, File> misses = new LinkedHashMap<>();
+        for (File jar : jars) {
+            String key = jarCacheKey(jar);
+            if (!LIB_HASH_MEMO.containsKey(key)) misses.put(key, jar);
+        }
+        if (misses.isEmpty()) return;
+        List<String> keys = new ArrayList<>(misses.keySet());
+        List<String> hashes = rawHashes(new ArrayList<>(misses.values()));
+        for (int i = 0; i < keys.size(); i++) {
+            String h = hashes.get(i);
+            if (h.startsWith("!unreadable")) continue;
+            if (LIB_HASH_MEMO.size() > 1024) LIB_HASH_MEMO.clear();
+            LIB_HASH_MEMO.putIfAbsent(keys.get(i), h);
+        }
     }
 
     /**
@@ -2517,7 +2572,10 @@ public class BuildPipeline {
         Map<Integer, List<File>> bucketMap = new HashMap<>();
         Map<File, String> classRelAll = new HashMap<>();      // class -> relpath (dihitung SEKALI)
         Map<File, String> classHashAll = new HashMap<>();     // class -> hash konten (dihitung SEKALI)
-        for (File cf : classFiles) {
+        // FP-PAR-V1: hash konten class paralel; pemetaan bucket di bawah tetap urutan classFiles.
+        List<String> classHashes = cachedHashes(classFiles);
+        for (int classIdx = 0; classIdx < classFiles.size(); classIdx++) {
+            File cf = classFiles.get(classIdx);
             // Rel path PER-ROOT: class Java relatif ke classesDir, class Kotlin relatif ke
             // kotlin-classes. Sebelumnya semua di-relativize ke classesDir -> class Kotlin dapat
             // "../kotlin-classes/..." -> path dex cache invalid -> "dex hilang setelah archive".
@@ -2527,7 +2585,7 @@ public class BuildPipeline {
             else
                 rel = classRelPath(classesDir, cf);
             classRelAll.put(cf, rel);
-            classHashAll.put(cf, cachedHash(cf));
+            classHashAll.put(cf, classHashes.get(classIdx));
             bucketMap.computeIfAbsent(bucketOf(rel, numBuckets), k -> new ArrayList<>()).add(cf);
         }
 
@@ -3234,30 +3292,30 @@ public class BuildPipeline {
      *  CodeAssist). Null bila ada bagian yang tak terbaca & tak bisa di-hash dengan aman. */
     private String packageInputFp(File dexDir) {
         if (dexDir == null) return null;   // tak ada dir dex -> tak bisa di-hash -> biar path pemanggil putuskan
-        StringBuilder sb = new StringBuilder();
+        FpBuilder sb = new FpBuilder();
         File ap_ = new File(work, "resources.ap_");
         if (!ap_.isFile()) return null;
-        sb.append("ap:").append(ap_.length()).append(':').append(cachedHash(ap_)).append('|');
+        sb.append("ap:").append(ap_.length()).append(':').appendCachedHash(ap_).append('|');
         File[] dx = dexDir.listFiles();
         if (dx == null) return null;
         java.util.List<File> dexList = new ArrayList<>();
         for (File d : dx) if (d.getName().endsWith(".dex") && d.isFile()) dexList.add(d);
         dexList.sort(java.util.Comparator.comparing(File::getName));
-        for (File d : dexList) sb.append("dex:").append(d.getName()).append(':').append(cachedHash(d)).append('|');
+        for (File d : dexList) sb.append("dex:").append(d.getName()).append(':').appendCachedHash(d).append('|');
         for (File dir : assetsDirs) {
             sb.append("assets-dir:").append(dir.getAbsolutePath()).append('|');
-            for (File f : listFilesRec(dir)) sb.append(relPath(dir, f)).append(':').append(cachedHash(f)).append('|');
+            for (File f : listFilesRec(dir)) sb.append(relPath(dir, f)).append(':').appendCachedHash(f).append('|');
         }
         for (File dir : jniLibDirs) {
             sb.append("jni-dir:").append(dir.getAbsolutePath()).append('|');
-            for (File f : listFilesRec(dir)) sb.append(relPath(dir, f)).append(':').append(cachedHash(f)).append('|');
+            for (File f : listFilesRec(dir)) sb.append(relPath(dir, f)).append(':').appendCachedHash(f).append('|');
         }
         // jar library ikut di-hash: resource non-.class-nya dipaket ke APK (lihat packageApk), jadi
         // tukar jar (isi resource berubah) WAJIB membatalkan cache package.
         if (stLibJars != null) {
             for (File j : stLibJars) {
                 if (j == null || !j.isFile() || !j.getName().endsWith(".jar")) continue;
-                sb.append("jres-jar:").append(j.getName()).append(':').append(cachedHash(j)).append('|');
+                sb.append("jres-jar:").append(j.getName()).append(':').appendCachedHash(j).append('|');
             }
         }
         // R.jar + classes/: kunci anti "arsc baru + dex lama". resources.ap_ memuat TABEL ID;
@@ -3265,15 +3323,15 @@ public class BuildPipeline {
         // berubah (id baru) tapi dex tak ikut berubah, package boleh skip lama -> APK punya layout
         // baru tapi dex cari id lama -> findViewById() null -> FC. Sertakan keduanya di kunci.
         File rj = new File(work, "R.jar");
-        if (rj.isFile()) sb.append("rjar:").append(rj.length()).append(':').append(cachedHash(rj)).append('|');
+        if (rj.isFile()) sb.append("rjar:").append(rj.length()).append(':').appendCachedHash(rj).append('|');
         File cd = classesDir();
         if (cd.isDirectory()) {
             java.util.List<File> cls = new ArrayList<>();
             for (File f : listFilesRec(cd)) if (f.getName().endsWith(".class")) cls.add(f);
             cls.sort(java.util.Comparator.comparing(File::getAbsolutePath));
-            for (File f : cls) sb.append("cls:").append(f.getName()).append(':').append(cachedHash(f)).append('|');
+            for (File f : cls) sb.append("cls:").append(f.getName()).append(':').appendCachedHash(f).append('|');
         }
-        return Util.hashString(sb.toString());
+        return sb.hash();
     }
 
     /** Apakah entry jar [name] dibuang dari APK (aturan default AGP mergeJavaResource, ala
@@ -3399,11 +3457,11 @@ public class BuildPipeline {
 
     /** Fingerprint isi gabungan daftar file (path + hash isi) — utk cache R.jar. */
     private String dirFingerprintOf(List<File> files) {
-        StringBuilder sb = new StringBuilder();
+        FpBuilder sb = new FpBuilder();
         List<File> sorted = new ArrayList<>(files);
         java.util.Collections.sort(sorted, java.util.Comparator.comparing(File::getAbsolutePath));
-        for (File f : sorted) sb.append(f.getAbsolutePath()).append(':').append(cachedHash(f)).append('|');
-        return Util.hashString(sb.toString());
+        for (File f : sorted) sb.append(f.getAbsolutePath()).append(':').appendCachedHash(f).append('|');
+        return sb.hash();
     }
 
     /** Ekstrak semua entri `.class` dari [jar] ke [outDir], timpa. Return jumlah class yang ditulis. */
@@ -3552,7 +3610,10 @@ public class BuildPipeline {
         File base = this.root;
         // peta relpath -> hash sumber SEKARANG
         Map<String, String> current = new LinkedHashMap<>();
-        for (File f : srcJava) current.put(sourceRel(f, base), fpHash(f));
+        // FP-PAR-V1: hash sumber paralel; urutan LinkedHashMap tetap urutan srcJava.
+        List<String> sourceHashes = fpHashes(srcJava);
+        for (int i = 0; i < srcJava.size(); i++)
+            current.put(sourceRel(srcJava.get(i), base), sourceHashes.get(i));
 
         Map<String, String> previous = readTabMap(manifestFile);
         java.util.List<String> changed = new ArrayList<>();
@@ -3749,7 +3810,8 @@ public class BuildPipeline {
      * (ala CodeAssist `DexArchives.HashCache`). Aman karena class file dihasilkan compiler (mtime selalu
      * maju saat ditulis ulang). Bukan pengganti md5 — hanya menghindari pembacaan yang jelas mubazir.
      */
-    private final java.util.HashMap<String, String> hashMemo = new java.util.HashMap<>();
+    // FP-PAR-V1: ConcurrentHashMap karena cachedHash kini dipanggil thread pool fingerprint.
+    private final ConcurrentHashMap<String, String> hashMemo = new ConcurrentHashMap<>();
     /** Hash isi [gen] (R.java app + 28 R.java library) TANPA membaca isinya.
      *
      *  gen/ berisi ~55 MB R.java, dan sebelumnya ikut di-md5 tiap kali fingerprint dihitung
@@ -3778,22 +3840,34 @@ public class BuildPipeline {
      * [measureCalls]. Dipakai untuk menjawab "4.9s itu dari file mana" tanpa menebak: label di-set
      * di sekeliling blok fingerprint, lalu dibaca oleh log [time] fp[...].
      */
-    private String measureTag;
-    private long measureBytes, measureCalls;
-    private final java.util.HashMap<String, long[]> measureTotal = new java.util.HashMap<>();
+    // FP-PAR-V1: pengukuran thread-safe; measureNote dipanggil dari thread pool fingerprint.
+    private volatile String measureTag;
+    private final AtomicLong measureBytes = new AtomicLong();
+    private final AtomicLong measureCalls = new AtomicLong();
+    private final AtomicInteger measureParallelThreads = new AtomicInteger();
+    private final ConcurrentHashMap<String, AtomicLongArray> measureTotal = new ConcurrentHashMap<>();
 
-    private void measureBegin(String tag) { measureTag = tag; measureBytes = 0; measureCalls = 0; }
+    private void measureBegin(String tag) {
+        measureTag = tag;
+        measureBytes.set(0);
+        measureCalls.set(0);
+        measureParallelThreads.set(0);
+    }
     private void measureNote(File f) {
-        if (measureTag == null || f == null) return;
+        String tag = measureTag;
+        if (tag == null || f == null) return;
         long len = f.length();
-        measureBytes += len; measureCalls++;
-        long[] acc = measureTotal.get(measureTag);
-        if (acc == null) { acc = new long[2]; measureTotal.put(measureTag, acc); }
-        acc[0] += len; acc[1]++;
+        measureBytes.addAndGet(len);
+        measureCalls.incrementAndGet();
+        AtomicLongArray acc = measureTotal.computeIfAbsent(tag, k -> new AtomicLongArray(2));
+        acc.addAndGet(0, len);
+        acc.incrementAndGet(1);
     }
     private String measureEnd(String tag, long ms) {
-        long mb = measureBytes / 1024;   // KB -> hindari pembagian pecahan panjang; cukup utk diagnosis
-        String r = tag + "=" + ms + "ms/" + mb + "KB/" + measureCalls + "file";
+        long mb = measureBytes.get() / 1024;   // KB -> hindari pembagian pecahan panjang; cukup utk diagnosis
+        int par = measureParallelThreads.get();
+        String r = tag + "=" + ms + "ms/" + mb + "KB/" + measureCalls.get() + "file"
+                + (par > 1 ? " par" + par : "");
         measureTag = null;
         return r;
     }
@@ -3804,9 +3878,9 @@ public class BuildPipeline {
         java.util.List<String> keys = new java.util.ArrayList<>(measureTotal.keySet());
         java.util.Collections.sort(keys);
         for (String k : keys) {
-            long[] a = measureTotal.get(k);
+            AtomicLongArray a = measureTotal.get(k);
             sb.append('\n').append("[hash-bytes] ").append(k).append(": ")
-              .append(a[0] / 1024).append(" KB, ").append(a[1]).append(" file");
+              .append(a.get(0) / 1024).append(" KB, ").append(a.get(1)).append(" file");
         }
         return sb.toString();
     }
@@ -3850,6 +3924,207 @@ public class BuildPipeline {
         hashMemo.put(key, stamp + "|" + h);
         return h;
     }
+
+    // ---- FP-PAR-V1: hashing fingerprint paralel, gabungan identik urutan serial ----
+    private enum FpHashKind { CACHED, STRONG, RAW }
+
+    private String hashByKind(File f, FpHashKind kind) {
+        switch (kind) {
+            case STRONG: return fpHash(f);
+            case RAW: return hashOf(f);
+            case CACHED:
+            default: return cachedHash(f);
+        }
+    }
+
+    /** Persis syarat memo .class di cachedHash(); hanya duplikat path ini yang boleh digabung
+     *  jadi satu tugas, karena jalur serial pun mengembalikan memo yang sama untuk kemunculan
+     *  berikutnya. Duplikat sumber/jar tetap di-hash per kemunculan seperti semula. */
+    private boolean fpMemoEligible(File f) {
+        String key = f.getAbsolutePath();
+        return work != null && key.startsWith(work.getAbsolutePath()) && key.endsWith(".class");
+    }
+
+    /**
+     * Hash [files] dengan hasil SEJAJAR urutan input. Eksekusi boleh paralel dan diurutkan
+     * file-terbesar-dulu demi load balancing, tetapi nilai yang dikembalikan selalu dipasang
+     * kembali ke posisi serial aslinya. Ambang paralel menghindari overhead pool untuk
+     * fingerprint kecil; kegagalan submit/get jatuh ke hitung serial untuk tugas yang belum
+     * menghasilkan nilai. Sentinel unreadable dari hashOf() dipertahankan apa adanya.
+     */
+    private List<String> hashFilesOrdered(List<File> files, FpHashKind kind) {
+        List<String> out = new ArrayList<>(java.util.Collections.nCopies(files.size(), (String) null));
+        if (files.isEmpty()) return out;
+
+        // Kelompokkan hanya duplikat .class memo-eligible (lihat fpMemoEligible).
+        Map<String, Integer> repByKey = new LinkedHashMap<>();
+        List<Integer> repIndices = new ArrayList<>();
+        List<List<Integer>> repPositions = new ArrayList<>();
+        for (int i = 0; i < files.size(); i++) {
+            File f = files.get(i);
+            String key = (kind != FpHashKind.RAW && fpMemoEligible(f))
+                    ? kind + "|" + f.getAbsolutePath()
+                    : kind + "|#" + i;
+            Integer rep = repByKey.get(key);
+            if (rep == null) {
+                rep = repIndices.size();
+                repByKey.put(key, rep);
+                repIndices.add(i);
+                repPositions.add(new ArrayList<Integer>());
+            }
+            repPositions.get(rep).add(i);
+        }
+
+        int repCount = repIndices.size();
+        long[] repLengths = new long[repCount];
+        long totalBytes = 0;
+        for (int r = 0; r < repCount; r++) {
+            repLengths[r] = Math.max(0L, files.get(repIndices.get(r)).length());
+            if (totalBytes < 1024L * 1024L) totalBytes += repLengths[r];
+        }
+        boolean parallel = FP_HASH_THREADS > 1 && repCount > 1
+                && (repCount >= 32 || totalBytes >= 1024L * 1024L);
+        String[] repHashes = new String[repCount];
+
+        if (!parallel) {
+            for (int r = 0; r < repCount; r++)
+                repHashes[r] = hashByKind(files.get(repIndices.get(r)), kind);
+        } else {
+            if (measureTag != null)
+                measureParallelThreads.accumulateAndGet(
+                        Math.min(FP_HASH_THREADS, repCount), Math::max);
+            Integer[] order = new Integer[repCount];
+            for (int r = 0; r < repCount; r++) order[r] = r;
+            Arrays.sort(order, (a, b) -> Long.compare(repLengths[b], repLengths[a]));
+            @SuppressWarnings("unchecked")
+            Future<String>[] futures = new Future[repCount];
+            for (int r : order) {
+                final File f = files.get(repIndices.get(r));
+                try {
+                    futures[r] = FP_HASH_POOL.submit(() -> hashByKind(f, kind));
+                } catch (RuntimeException e) {
+                    break; // sisa tugas dihitung serial di bawah
+                }
+            }
+            boolean interrupted = false;
+            for (int r = 0; r < repCount; r++) {
+                Future<String> future = futures[r];
+                if (future == null) continue;
+                while (true) {
+                    try {
+                        repHashes[r] = future.get();
+                        break;
+                    } catch (InterruptedException e) {
+                        interrupted = true; // tetap tunggu hasil; flag dipulihkan sesudahnya
+                    } catch (Exception e) {
+                        break; // fallback serial di bawah
+                    }
+                }
+            }
+            for (int r = 0; r < repCount; r++) {
+                if (repHashes[r] == null)
+                    repHashes[r] = hashByKind(files.get(repIndices.get(r)), kind);
+            }
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+
+        for (int r = 0; r < repCount; r++)
+            for (int pos : repPositions.get(r)) out.set(pos, repHashes[r]);
+        return out;
+    }
+
+    private List<String> cachedHashes(List<File> files) {
+        return hashFilesOrdered(files, FpHashKind.CACHED);
+    }
+
+    private List<String> fpHashes(List<File> files) {
+        return hashFilesOrdered(files, FpHashKind.STRONG);
+    }
+
+    private List<String> rawHashes(List<File> files) {
+        return hashFilesOrdered(files, FpHashKind.RAW);
+    }
+
+    private static final class FpPart {
+        final String literal;
+        final File file;
+        final FpHashKind kind;
+
+        FpPart(String literal) {
+            this.literal = literal;
+            this.file = null;
+            this.kind = null;
+        }
+
+        FpPart(File file, FpHashKind kind) {
+            this.literal = null;
+            this.file = file;
+            this.kind = kind;
+        }
+    }
+
+    /**
+     * Pengganti StringBuilder untuk fingerprint: literal dan permintaan hash dicatat dalam
+     * urutan serial persis seperti kode lama, hash-nya dihitung (mungkin paralel) saat
+     * build()/hash(), lalu digabung kembali dalam urutan yang sama. Nilai fingerprint untuk
+     * input yang sama tidak berubah.
+     */
+    private final class FpBuilder {
+        private final List<FpPart> parts = new ArrayList<>();
+
+        FpBuilder append(String s) {
+            parts.add(new FpPart(s == null ? "null" : s));
+            return this;
+        }
+
+        FpBuilder append(char c) { return append(String.valueOf(c)); }
+        FpBuilder append(int v) { return append(String.valueOf(v)); }
+        FpBuilder append(long v) { return append(String.valueOf(v)); }
+
+        FpBuilder appendCachedHash(File f) {
+            parts.add(new FpPart(f, FpHashKind.CACHED));
+            return this;
+        }
+
+        FpBuilder appendFpHash(File f) {
+            parts.add(new FpPart(f, FpHashKind.STRONG));
+            return this;
+        }
+
+        FpBuilder appendHashOf(File f) {
+            parts.add(new FpPart(f, FpHashKind.RAW));
+            return this;
+        }
+
+        boolean isEmpty() { return parts.isEmpty(); }
+
+        String build() {
+            String[] hashes = new String[parts.size()];
+            for (FpHashKind kind : FpHashKind.values()) {
+                List<Integer> indices = new ArrayList<>();
+                List<File> files = new ArrayList<>();
+                for (int i = 0; i < parts.size(); i++) {
+                    FpPart p = parts.get(i);
+                    if (p.kind == kind) {
+                        indices.add(i);
+                        files.add(p.file);
+                    }
+                }
+                if (files.isEmpty()) continue;
+                List<String> hs = hashFilesOrdered(files, kind);
+                for (int i = 0; i < indices.size(); i++) hashes[indices.get(i)] = hs.get(i);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.size(); i++) {
+                FpPart p = parts.get(i);
+                sb.append(p.kind == null ? p.literal : hashes[i]);
+            }
+            return sb.toString();
+        }
+
+        String hash() { return Util.hashString(build()); }
+    }
+
     /** Konten-hash file "bagus" (tak ditulis ulang dalam semantics normal: gambar, layout, manifest,
      *  dependency statis). SELALU bentuk sama (strong dari cachedHash) supaya fingerprint deterministik
      *  antar panggilan dalam satu build: panggilan pertama mkdir hash isi via cachedHash (size:mtime memo),
@@ -3878,15 +4153,18 @@ public class BuildPipeline {
 
     /** Catat hash sumber setelah compile sukses (dipakai fullEcj berikutnya bila class-manifest hilang). */
     private void writeSourceHashes(List<File> files, File f) {
+        // FP-PAR-V1: hash paralel, urutan baris persis daftar files.
+        List<String> hashes = fpHashes(files);
         StringBuilder sb = new StringBuilder();
-        for (File x : files) sb.append(x.getAbsolutePath()).append('=').append(fpHash(x)).append('\n');
+        for (int i = 0; i < files.size(); i++)
+            sb.append(files.get(i).getAbsolutePath()).append('=').append(hashes.get(i)).append('\n');
         write(f, sb.toString());
     }
 
     private String fingerprint(File... dirs) {
-        StringBuilder sb = new StringBuilder();
+        FpBuilder sb = new FpBuilder();
         for (File d : dirs) addFp(d, sb);
-        return Util.hashString(sb.toString());
+        return sb.hash();
     }
     /** mtime saja presisi 1 detik: dua edit dalam detik yang sama terlihat "tak berubah" -> compile/dex
      *  di-skip -> class lama ikut ke APK (mis. findViewById null saat layout baru). Pakai hash isi.
@@ -3899,14 +4177,14 @@ public class BuildPipeline {
      *  (.resap-fp), cache user.zip (.userfp), dan cache library res (resflat) di-reuse dengan resources.ap_
      *  LAMA -> APK memakai string lama (mis. "%1$s" saat kode kini lewat 2 argumen) -> MissingFormatArgumentException
      *  saat Activity dibuka. Kini pakai hash ISI via fpHash (memo size:mtime, jadi tetap sekali baca/build). */
-    private void addFp(File f, StringBuilder sb) {
+    private void addFp(File f, FpBuilder sb) {
         if (f.isDirectory()) {
             File[] c = f.listFiles();
             if (c != null) {
                 java.util.Arrays.sort(c, java.util.Comparator.comparing(File::getName));
                 for (File x : c) addFp(x, sb);
             }
-        } else sb.append(f.getPath()).append(':').append(f.length()).append(':').append(fpHash(f)).append('|');
+        } else sb.append(f.getPath()).append(':').append(f.length()).append(':').appendFpHash(f).append('|');
     }
     private String read(File f) { try { return new String(Util.readBytes(f), "UTF-8"); } catch (Exception e) { return null; } }
     private void write(File f, String s) { Util.writeText(f, s); }
@@ -3926,8 +4204,8 @@ public class BuildPipeline {
     }
 
     private String libsFp(java.util.List<File> libs) {
-        StringBuilder sb = new StringBuilder();
-        for (File l : libs) sb.append(cachedHash(l)).append('|');
-        return sb.toString();
+        FpBuilder sb = new FpBuilder();
+        for (File l : libs) sb.appendCachedHash(l).append('|');
+        return sb.build();
     }
 }
