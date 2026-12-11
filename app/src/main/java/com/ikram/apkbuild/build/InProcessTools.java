@@ -10,9 +10,11 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import dalvik.system.DexClassLoader;
 
@@ -25,6 +27,11 @@ import dalvik.system.DexClassLoader;
  *   - ecj.dex.zip  -> EcjCompilerMain.run(String[])  (compiler internal ECJ, tanpa System.exit)
  *   - r8.dex.zip   -> D8Entry.run(String[])          (API D8Command+D8.run, tanpa System.exit)
  *   - apksig.dex.zip -> ApkSignEntry.main(String[])  (API ApkSigner; throws, bukan System.exit)
+ *
+ * KT-WARM-V1: warm-up dummy compile Kotlin in-process di background saat indexing
+ * (warmKotlinAsync) supaya compile incremental pertama tidak membayar class-load K2
+ * 68MB + init environment + JIT. Semua compile Kotlin in-process diserialkan lock
+ * statis KOTLINC_LOCK (warm-up vs build asli tidak pernah konkuren).
  *
  * Karena memanggil entry non-exit, TIDAK ada System.exit -> aman di proses aplikasi.
  * System.out/System.err di-redirect ke konsol build selama tool berjalan (hasil tool
@@ -47,6 +54,17 @@ public class InProcessTools {
      *  muat ecj/r8/apksig.dex.zip ~28s SEKALI per proses, bukan tiap build.
      *  Key = path+ukuran+modtime (asset berubah -> reload otomatis). Lepas via clearCache() di onDestroy. */
     private static final Map<String, ClassLoader> CACHED = new HashMap<>();
+
+    /** KT-WARM-V1: serialisasi SEMUA compile Kotlin in-process (warm-up dummy + build asli).
+     *  K2/KotlincMain membaca System property kotlinc.* dan me-redirect System.out/err,
+     *  jadi dua compile konkuren bisa saling mengotori property & log. Statis: instance
+     *  InProcessTools bisa dibuat ulang, lock-nya harus tetap satu per proses. */
+    private static final Object KOTLINC_LOCK = new Object();
+    /** Warm-up dummy sudah dipicu di proses ini (sekali saja, sukses maupun gagal). */
+    private static final AtomicBoolean KOTLIN_WARM_STARTED = new AtomicBoolean(false);
+    /** Compile Kotlin ASLI sudah pernah jalan di proses ini -> compiler sudah hangat,
+     *  warm-up dummy tidak ada gunanya lagi. Di-set di dalam KOTLINC_LOCK. */
+    private static final AtomicBoolean KOTLIN_COMPILE_RAN = new AtomicBoolean(false);
 
     public InProcessTools(Util.Log log, ToolchainManager tc) {
         this.log = log;
@@ -236,6 +254,124 @@ public class InProcessTools {
     // Pemanggil (BuildPipeline) menangkap ToolRuntimeError -> fallback fork dalvikvm bila gagal.
     public boolean kotlinc(File compilerDexZip, File stdlibJar, File stdlibDex, File reflectDex,
                            List<File> sourceFiles, File outDir, String classpath, String jvmTarget, boolean noJdk) {
+        // KT-WARM-V1: antre di lock yang sama dengan warm-up dummy. Bila user menekan Build
+        // saat warm-up masih jalan, compile asli menunggu dummy selesai lalu langsung
+        // memakai compiler yang sudah hangat (bukan jalan konkuren / rebutan property).
+        synchronized (KOTLINC_LOCK) {
+            KOTLIN_COMPILE_RAN.set(true);
+            return kotlincLocked(compilerDexZip, stdlibJar, stdlibDex, reflectDex,
+                    sourceFiles, outDir, classpath, jvmTarget, noJdk, false);
+        }
+    }
+
+    /**
+     * KT-WARM-V1: pemanasan compiler Kotlin in-process ala CodeAssist, khusus mode
+     * kotlinExec=inprocess (mode forkworker sudah punya warm-up worker sendiri).
+     * Dummy compile kecil di thread background supaya compile incremental PERTAMA
+     * tidak membayar class-load K2 68MB + init environment + JIT.
+     *
+     * Dipicu BuildPipeline.warm() saat indexing; return SEGERA (tidak menunda tombol
+     * Build). Sekali per proses; dilewati bila compile Kotlin asli sudah pernah jalan.
+     * Gagal = aman total: hanya log, tidak pernah mengganggu build. Dummy tidak
+     * menyentuh output proyek / state incremental (semua di [cacheDir]/kotlin-warm).
+     */
+    public void warmKotlinAsync(final File cacheDir, final String javaLevel) {
+        if (KOTLIN_COMPILE_RAN.get()) return; // sudah hangat oleh compile asli
+        if (!KOTLIN_WARM_STARTED.compareAndSet(false, true)) return; // sekali per proses
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    warmKotlin(cacheDir, javaLevel);
+                } catch (Throwable e) {
+                    log.log("[index] warm kotlin in-process gagal: " + e.getMessage());
+                }
+            }
+        }, "apkbuild-kotlin-warm");
+        t.setDaemon(true);
+        t.setPriority(Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
+        t.start();
+    }
+
+    /** Isi warm-up dummy; jalan di thread background, compile-nya di dalam KOTLINC_LOCK. */
+    private void warmKotlin(File cacheDir, String javaLevel) throws Exception {
+        File compilerZip = tc.kotlinCompilerDexZip();
+        File androidJar = tc.androidJar();
+        File stdlibJar = tc.kotlinStdlibJar();
+        if (compilerZip == null || !compilerZip.exists())
+            throw new IllegalStateException("kotlin-compiler.dex.zip tak ada");
+        if (androidJar == null || !androidJar.exists())
+            throw new IllegalStateException("android.jar tak ada");
+        if (stdlibJar == null || !stdlibJar.exists())
+            throw new IllegalStateException("kotlin-stdlib.jar aset tak ada");
+        // Dummy trivial yang menyentuh stdlib (listOf/map/sum) + satu kelas android.jar
+        // (Build.VERSION) supaya stdlib & android.jar ikut terindeks environment K2.
+        File warmDir = new File(cacheDir, "kotlin-warm");
+        File outDir = new File(warmDir, "out");
+        warmDir.mkdirs();
+        File src = new File(warmDir, "Warm.kt");
+        String code = "package apkbuild.warm\n\n"
+                + "object Warm {\n"
+                + "    fun f(): Int {\n"
+                + "        val xs = listOf(1, 2, 3)\n"
+                + "        return xs.map { it * 2 }.sum() + android.os.Build.VERSION.SDK_INT\n"
+                + "    }\n"
+                + "}\n";
+        try (FileOutputStream fos = new FileOutputStream(src)) {
+            fos.write(code.getBytes("UTF-8"));
+        }
+        deleteRec(outDir);
+        outDir.mkdirs();
+        String cp = androidJar.getAbsolutePath() + ":" + stdlibJar.getAbsolutePath();
+        String target = (javaLevel == null || javaLevel.isEmpty()) ? "17" : javaLevel;
+        synchronized (KOTLINC_LOCK) {
+            // Compile asli keburu jalan duluan (user cepat menekan Build) -> sudah hangat.
+            if (KOTLIN_COMPILE_RAN.get()) return;
+            // Jaga kebersihan property transport build asli: dummy TIDAK boleh memakai
+            // friendPaths/plugin Compose milik proyek, dan tidak boleh menghapusnya.
+            String savedFriend = System.getProperty("kotlinc.friendPaths");
+            String savedPluginCp = System.getProperty("kotlinc.pluginClasspaths");
+            String savedPluginDex = System.getProperty("kotlinc.pluginDex");
+            System.clearProperty("kotlinc.friendPaths");
+            System.clearProperty("kotlinc.pluginClasspaths");
+            System.clearProperty("kotlinc.pluginDex");
+            try {
+                long t0 = System.currentTimeMillis();
+                boolean ok = kotlincLocked(compilerZip, stdlibJar, tc.kotlinStdlibDexZip(),
+                        tc.kotlinReflectDexZip(), Collections.singletonList(src), outDir, cp,
+                        target, true, true);
+                long ms = System.currentTimeMillis() - t0;
+                if (ok) log.log("[index] kotlin in-process di-hangatkan (" + ms + " ms)");
+                else log.log("[index] warm kotlin in-process gagal: dummy compile exit != 0");
+            } finally {
+                restoreProp("kotlinc.friendPaths", savedFriend);
+                restoreProp("kotlinc.pluginClasspaths", savedPluginCp);
+                restoreProp("kotlinc.pluginDex", savedPluginDex);
+            }
+        }
+    }
+
+    /** Pulihkan property hanya bila tak ada yang menyentuhnya selama dummy compile.
+     *  Bila build asli sempat meng-set property-nya saat dummy jalan (lalu antre di
+     *  KOTLINC_LOCK), nilai build asli yang menang — jangan ditimpa nilai lama. */
+    private static void restoreProp(String key, String saved) {
+        if (System.getProperty(key) == null && saved != null)
+            System.setProperty(key, saved);
+    }
+
+    private static void deleteRec(File f) {
+        if (f == null || !f.exists()) return;
+        if (f.isDirectory()) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteRec(k);
+        }
+        f.delete();
+    }
+
+    /** Badan compile Kotlin in-process; pemanggil WAJIB memegang KOTLINC_LOCK.
+     *  [quiet]=true untuk dummy warm-up: output compiler tidak di-emit ke konsol. */
+    private boolean kotlincLocked(File compilerDexZip, File stdlibJar, File stdlibDex, File reflectDex,
+                           List<File> sourceFiles, File outDir, String classpath, String jvmTarget, boolean noJdk,
+                           boolean quiet) {
         // KeepAlive ala CodeAssist: set SEKALI sebelum environment compiler pertama dibuat.
         // Menjaga jar FS/parser/android.jar/stdlib WARM antar build -> compile berikutnya
         // tak bayar biaya init (~1-2s). Aman di-dex ART (properti dibaca sekali saat env dibangun).
@@ -281,17 +417,15 @@ public class InProcessTools {
             // di KotlincMain adalah SOURCE files, flag di sini malah jadi "file tak ditemukan".
             for (File f : sourceFiles) args.add(f.getAbsolutePath());
             int code = (Integer) run.invoke(null, (Object) args.toArray(new String[0]));
-            emit(msg.toString());
-            if (code != 0) log.problem("  [kotlin] compile error (exit=" + code + ")");
+            if (!quiet) emit(msg.toString());
+            if (code != 0 && !quiet) log.problem("  [kotlin] compile error (exit=" + code + ")");
             return code == 0;
         } catch (java.lang.reflect.InvocationTargetException ite) {
             Throwable c = ite.getCause();
-            emit(msg.toString());
-            logErr("kotlin", c != null ? c : ite);
+            if (!quiet) { emit(msg.toString()); logErr("kotlin", c != null ? c : ite); }
             throw new ToolRuntimeError(describe("kotlin in-process", c != null ? c : ite), c);
         } catch (Throwable t) {
-            emit(msg.toString());
-            logErr("kotlin", t);
+            if (!quiet) { emit(msg.toString()); logErr("kotlin", t); }
             throw new ToolRuntimeError(describe("kotlin in-process", t), t);
         } finally {
             redir.restore();
@@ -440,8 +574,11 @@ public class InProcessTools {
             System.setErr(cap);
         }
         void restore() {
-            System.setOut(oldOut);
-            System.setErr(oldErr);
+            // KT-WARM-V1: hanya pulihkan bila stream ini masih yang terpasang. Warm-up
+            // dummy jalan di background; bila tool lain (ecj/d8) sempat memasang redirect
+            // sendiri, jangan ditimpa. Kasus normal (satu tool) perilakunya sama seperti dulu.
+            if (System.out == cap) System.setOut(oldOut);
+            if (System.err == cap) System.setErr(oldErr);
         }
     }
 }

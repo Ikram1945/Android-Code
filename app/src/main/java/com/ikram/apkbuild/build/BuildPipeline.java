@@ -135,6 +135,9 @@ public class BuildPipeline {
      *  (K2 parse PSI sendiri; hanya .kt yang emit .class). Di-set di stage compileKotlin, dibaca
      *  oleh compileKotlin() di 3 jalurnya: in-process, forkworker, fork one-shot. */
     private java.util.List<File> ktJavaResolve = new java.util.ArrayList<File>();
+    /** KT-WARM-V1: log "[kotlin] jalur ..." cukup sekali per build (compileKotlin bisa
+     *  dipanggil berkali-kali: ronde dependent / subset lalu FULL). Di-reset di build(). */
+    private boolean ktPathLogged;
     /** Plugin compiler Compose aktif untuk build ini (null = proyek bukan Compose).
      *  K2 diberi jar ini via -Xplugin (pluginClasspaths). Di-set sekali di resolveLibs(),
      *  dipakai 3 jalur compileKotlin: in-process, forkworker, fork one-shot. */
@@ -233,6 +236,18 @@ public class BuildPipeline {
             } catch (Throwable t) {
                 log.log("[index] warm kotlin worker: " + t.getMessage());
             }
+        } else if (cfg != null && "inprocess".equals(cfg.kotlinExec) && inProc()) {
+            // KT-WARM-V1: mode inprocess (default; yang dipakai user) tidak punya warm-up
+            // Kotlin sama sekali — compile pertama membayar class-load K2 68MB + init
+            // environment + JIT. Picu dummy compile di background SEKARANG; method ini
+            // return segera, tombol Build tidak ditunda. Sekali per proses & aman gagal
+            // (dijaga flag + lock di InProcessTools.warmKotlinAsync).
+            try {
+                java.lang.reflect.Method wm = inproc.getClass().getMethod("warmKotlinAsync", File.class, String.class);
+                wm.invoke(inproc, ctx.getCacheDir(), String.valueOf(cfg.javaLevel > 0 ? cfg.javaLevel : 17));
+            } catch (Throwable t) {
+                log.log("[index] warm kotlin in-process gagal: " + t.getMessage());
+            }
         }
         return true;
     }
@@ -251,6 +266,7 @@ public class BuildPipeline {
         this.hashMemo.clear();   // hash per-build: isi/mtime bisa berubah antar build
         this.memoOutFp.clear();  // outputFp per-build: hanya sah untuk build yang menghitungnya
         this.stEcjRan = false;   // di-set oleh stageCompile; dipakai outputFp-nya
+        this.ktPathLogged = false; // KT-WARM-V1: log jalur Kotlin sekali per build
         this.artifactsTouched = false;
         File outApk = ProjectConfig.outApk(projectRoot);
 
@@ -1746,15 +1762,23 @@ public class BuildPipeline {
             log.problem("[kotlin] android.jar mencurigakan kecil (" + aj.length()
                     + " B) - kemungkinan ekstrak terpotong; hapus toolchain lalu build ulang");
         }
-        StringBuilder cp = new StringBuilder(aj.getAbsolutePath());
-        if (kotlinStdlib != null && kotlinStdlib.exists()) cp.append(':').append(kotlinStdlib.getAbsolutePath());
-        if (tc.coreStubsJar() != null && tc.coreStubsJar().exists()) cp.append(':').append(tc.coreStubsJar().getAbsolutePath());
-        for (File l : libJars) cp.append(':').append(l.getAbsolutePath());
-        for (File l : compileOnlyJars) cp.append(':').append(l.getAbsolutePath());
+        // KT-WARM-V1: dedupe classpath per canonical path PERSIS (urutan dipertahankan).
+        // Duplikat nyata yang dibuang: kotlinStdlib ditambahkan di sini DAN sudah ada di
+        // libJars (resolveKotlinStdlib), binRoot incremental juga sudah ada di
+        // compileOnlyJars. Jar yang sama persis dipindai kotlinc dua kali tanpa guna.
+        // JANGAN dedupe per nama/kemiripan (stdlib-common, annotation jar, dll. bisa
+        // berisi kelas unik) — hanya path identik yang aman dibuang.
+        StringBuilder cp = new StringBuilder();
+        java.util.Set<String> cpSeen = new java.util.HashSet<String>();
+        appendCp(cp, cpSeen, aj);
+        if (kotlinStdlib != null && kotlinStdlib.exists()) appendCp(cp, cpSeen, kotlinStdlib);
+        if (tc.coreStubsJar() != null && tc.coreStubsJar().exists()) appendCp(cp, cpSeen, tc.coreStubsJar());
+        for (File l : libJars) appendCp(cp, cpSeen, l);
+        for (File l : compileOnlyJars) appendCp(cp, cpSeen, l);
         // Incremental: subset dirty lihat kelas lain sbg BINARY (classpath). KotlinIncremental
         // menaruh outDir di compileOnlyJars; -Xfriend-paths menjaga internal visibility.
         if (incremental) {
-            cp.append(':').append(binRoot.getAbsolutePath());
+            appendCp(cp, cpSeen, binRoot);
             System.setProperty("kotlinc.friendPaths", binRoot.getAbsolutePath());
         }
         // Compose: K2 diberi plugin via property kotlinc.pluginClasspaths (dibaca KotlincMain ->
@@ -1781,7 +1805,7 @@ public class BuildPipeline {
                 // stdlib ASET = milik compiler (lihat komentar worker di bawah), bukan kotlinStdlib proyek.
                 Object r = km.invoke(inproc, tc.kotlinCompilerDexZip(), tc.kotlinStdlibJar(),
                         tc.kotlinStdlibDexZip(), tc.kotlinReflectDexZip(), sources, outDir, cp.toString(), String.valueOf(javaLevel), true);
-                if (r != null) { clearKotlinProps(); return Boolean.TRUE.equals(r); }
+                if (r != null) { logKtPath("in-process"); clearKotlinProps(); return Boolean.TRUE.equals(r); }
                 log.problem("[fallback] kotlin in-process gagal -> worker");
             } catch (Throwable t) {
                 log.problem("[kotlin] in-process error: " + t.getMessage() + " -> worker");
@@ -1805,8 +1829,9 @@ public class BuildPipeline {
                 for (File f : sources) srcs.add(f.getAbsolutePath());
                 int wc = ktWorker.compile(outDir.getAbsolutePath(), cp.toString(),
                         String.valueOf(javaLevel), System.getProperty("kotlinc.friendPaths", ""), srcs);
-                if (wc == 0) { clearKotlinProps(); return true; }
+                if (wc == 0) { logKtPath("forkworker"); clearKotlinProps(); return true; }
                 if (wc > 0) { // error kompilasi user (bukan sistem) — jangan fallback
+                    logKtPath("forkworker");
                     clearKotlinProps();
                     return false;
                 }
@@ -1838,6 +1863,7 @@ public class BuildPipeline {
         cmd.add(outDir.getAbsolutePath());
         cmd.add(cp.toString());
         for (File f : sources) cmd.add(f.getAbsolutePath());
+        if (cmd.get(0) != null) logKtPath("fork");
         boolean ok = forkRun(cmd, "kotlin");
         System.clearProperty("kotlinc.friendPaths");
         System.clearProperty("kotlinc.pluginClasspaths");
@@ -1850,6 +1876,26 @@ public class BuildPipeline {
         if (composePluginJar == null) return null;
         File pd = tc.composeCompilerPluginDexZip();
         return (pd != null && pd.exists()) ? pd : null;
+    }
+
+    /** KT-WARM-V1: tambah entri classpath bila canonical path-nya belum ada (dedupe persis). */
+    private static void appendCp(StringBuilder cp, java.util.Set<String> seen, File f) {
+        if (f == null) return;
+        String key;
+        try { key = f.getCanonicalPath(); }
+        catch (Exception e) { key = f.getAbsolutePath(); }
+        if (!seen.add(key)) return;
+        if (cp.length() > 0) cp.append(':');
+        cp.append(f.getAbsolutePath());
+    }
+
+    /** KT-WARM-V1: log jalur eksekusi Kotlin yang BENAR-BENAR mengeksekusi compile,
+     *  sekali per build. Fallback tidak ikut ter-log sebagai jalur (log fallback existing
+     *  sudah menyebutnya); yang tercatat jalur akhir yang jalan. */
+    private void logKtPath(String jalur) {
+        if (ktPathLogged) return;
+        ktPathLogged = true;
+        log.log("[kotlin] jalur " + jalur);
     }
 
     /** Bersihkan property transport compiler (friendPaths + plugin Compose) setelah satu compile. */
