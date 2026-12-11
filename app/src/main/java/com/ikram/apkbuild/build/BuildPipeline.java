@@ -531,10 +531,10 @@ public class BuildPipeline {
                         }
                     }
                     if (rj.isFile()) co.add(rj);
-                    // Incremental Kotlin (ala CodeAssist): sidecar hash -> NOOP bila tak ada .kt
-                    // berubah; subset dirty bila sebagian berubah (kotlin-classes lama sbg binary
-                    // classpath). Fallback FULL bila dirty gagal. R.jar berubah (R.java baru di gen/)
-                    // -> konteks berubah -> FULL (safe, jarang).
+                    // KT-DEP-V1: incremental Kotlin beronde (KotlinDependents). Subset dirty
+                    // dicompile ke staging; ABI berubah -> hanya dependent yang dicompile ulang
+                    // sampai fixpoint, bukan FULL. Keraguan apa pun -> NEED_FULL di bawah.
+                    // R.jar berubah (R.java baru di gen/) -> konteks berubah -> FULL (safe, jarang).
                     //
                     // BUG-FIX (R.jar id bergeser -> findViewById null): konteks dulu hash PATH tiap
                     // compile-only jar (co.toString()). R.jar path TAK berubah walau isinya berubah
@@ -543,49 +543,31 @@ public class BuildPipeline {
                     // SEMUA Activity Kotlin. Kini ctx memakai hash ISI R.jar (md5), jadi tiap kali
                     // tabel id berubah, Kotlin wajib recompile.
                     String rjarContent = rj.isFile() ? Util.md5(rj) : "-";
-                    boolean ok;
                     String ktCtx = Util.hashString(stLibJars + "|" + javaLevel + "|" + co
                             + "|rjar:" + rjarContent);
-                    KotlinIncremental kInc = new KotlinIncremental(ktOutDir, ktCtx).base(root);
-                    List<File> ktPlan = kInc.plan(ktSources);
-                    if (ktPlan != null && ktPlan.isEmpty()) {
-                        log.log("[kotlin] tak ada .kt berubah (compile di-skip)");
+                    final KotlinIncremental kInc = new KotlinIncremental(ktOutDir, ktCtx).base(root);
+                    final List<File> co2 = new ArrayList<File>(co);
+                    if (ktOutDir.isDirectory()) co2.add(ktOutDir); // binary classpath = lama
+                    File ktStage = new File(work, "kotlin-staging");
+                    KotlinDependents.Result depRes = KotlinDependents.run(
+                            kInc, ktSources, javaSources, ktOutDir, ktStage,
+                            new KotlinDependents.SubsetCompiler() {
+                                public boolean compile(List<File> subset, File staging) {
+                                    return compileKotlin(subset, staging, ktOutDir, stLibJars, co2, true);
+                                }
+                            },
+                            new KotlinDependents.Logger() {
+                                public void log(String msg) { log.log(msg); }
+                            });
+                    boolean ok;
+                    if (depRes == KotlinDependents.Result.SUCCESS) {
                         ok = true;
-                    } else if (ktPlan != null) {
-                        log.log("[kotlin] compile " + ktPlan.size() + " dari " + ktSources.size() + " file berubah");
-                        // STAGING (ala CodeAssist): compile subset dirty ke dir sementara, kelas lama
-                        // jadi BINARY classpath. Cek ABI hasil sebelum commit:
-                        //   ABI berubah -> dependent bisa terpengaruh -> FULL (aman, selalu benar).
-                        //   ABI sama    -> dependent tak terpengaruh -> commit staging (hemat).
-                        File ktStage = new File(work, "kotlin-staging");
-                        deleteRecursive(ktStage); ktStage.mkdirs();
-                        List<File> co2 = new ArrayList<File>(co);
-                        if (ktOutDir.isDirectory()) co2.add(ktOutDir); // binary classpath = lama
-                        boolean okStage = compileKotlin(ktPlan, ktStage, ktOutDir, stLibJars, co2, true);
-                        if (okStage) {
-                            Map<String,String> fresh = KotlinIncremental.abiOf(ktStage);
-                            if (kInc.abiChanged(fresh)) {
-                                log.log("[kotlin] ABI berubah -> recompile SEMUA (dependent aman)");
-                                deleteRecursive(ktStage);
-                                ok = compileKotlin(ktSources, ktOutDir, stLibJars, co, false);
-                                if (ok) kInc.record(ktSources, ktOutDir); else kInc.clear();
-                            } else {
-                                // Commit staging -> kotlin-classes (replace per-file).
-                                copyTreeInto(ktStage, ktOutDir);
-                                deleteRecursive(ktStage);
-                                ok = true;
-                                kInc.record(ktSources, ktOutDir);
-                            }
-                        } else {
-                            deleteRecursive(ktStage);
-                            log.log("[kotlin] incremental gagal -> FULL");
-                            ok = compileKotlin(ktSources, ktOutDir, stLibJars, co, false);
-                            if (ok) kInc.record(ktSources, ktOutDir); else kInc.clear();
-                        }
                     } else {
-                        // FULL: state kosong / konteks berubah / source dihapus -> compile semua .kt.
+                        // FULL: bersihkan .class lama dulu supaya kelas yatim dari source
+                        // terhapus/rename tak ikut ter-dex (data basi).
+                        KotlinDependents.cleanClasses(ktOutDir);
                         ok = compileKotlin(ktSources, ktOutDir, stLibJars, co, false);
-                        if (ok) kInc.record(ktSources, ktOutDir); else kInc.clear();
+                        if (ok) kInc.record(ktSources, javaSources, ktOutDir); else kInc.clear();
                     }
                     log.log("[time] kotlin(compile): " + (System.currentTimeMillis() - t0) + " ms");
                     return ok;
