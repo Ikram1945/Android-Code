@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -73,6 +74,23 @@ public class BuildPipeline {
     private static final boolean USE_BUCKET_LITE = true;
     /** Naikkan bila logika ResMerger/merge-package berubah -> invalidasi cache resflat yg lama. */
     private static final int RES_MERGE_VERSION = 9;
+
+    // DEXRES-V1: cache statis per-proses KHUSUS jar library (artefak immutable yang ditulis sekali
+    // oleh MavenResolver/AAR-extract, tak pernah ditulis ulang in-place). Kunci memuat canonical
+    // path + size + mtime, jadi jar yang benar-benar diganti (stamp berubah) tak pernah kena cache
+    // lama. Ini BUKAN memo untuk sumber/output .class: hashMemo per-build tetap di-clear seperti
+    // semula dan sumber tetap hash isi. Tanpa cache ini, classpathFor mengenumerasi ulang semua
+    // entri 64 jar 3-4x per dex stage dan libHash meng-hash ulang isi jar tiap build.
+    private static final ConcurrentHashMap<String, String> LIB_HASH_MEMO = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Set<String>> CLASS_NAMES_CACHE = new ConcurrentHashMap<>();
+
+    /** Kunci cache jar library: canonical path + size + mtime (stamp = penjaga basi). */
+    private static String jarCacheKey(File jar) {
+        String path;
+        try { path = jar.getCanonicalPath(); }
+        catch (Exception e) { path = jar.getAbsolutePath(); }
+        return path + "|" + jar.length() + "|" + jar.lastModified();
+    }
 
     private File root;
     private File work;
@@ -1018,11 +1036,22 @@ public class BuildPipeline {
         // id/string yang baru ditambahkan ke layout "cannot be resolved" - walau R.jar/R.java sudah
         // benar. Menaruhnya di depan memastikan classpath ECJ selalu memuat R terbaru.
         if (rJar.exists()) {
-            int rx = extractClasses(rJar, classesDir);
-            if (rx == 0) { log.problem("[R] R.jar tak berisi class"); return false; }
-            else log.log("[R] ekstrak " + rx + " class R ke classes/ (sebelum ECJ)");
-            // classes/ ditulis di luar ECJ -> outputFp stage ini tidak boleh memakai nilai lama.
-            artifactsTouched = true;
+            // DEXRES-V1: lewati ekstraksi bila R.jar tak berubah (md5 isi sama dgn sentinel) dan
+            // set hasil ekstraksi sebelumnya utuh (semua file ada dgn ukuran persis). Dulu 510
+            // class R diekstrak ulang tiap compileJava run walau R tak berubah. Keraguan apa pun
+            // (sentinel hilang/beda, file hilang/ukuran beda, classesDir berganti) -> ekstrak
+            // penuh seperti semula. Sentinel ditulis hanya sesudah ekstraksi sukses.
+            int rx = rExtractIntactCount(rJar, classesDir);
+            if (rx > 0) {
+                log.log("[R] ekstrak R di-skip (R.jar tak berubah, " + rx + " class utuh)");
+            } else {
+                rx = extractClasses(rJar, classesDir);
+                if (rx == 0) { log.problem("[R] R.jar tak berisi class"); return false; }
+                log.log("[R] ekstrak " + rx + " class R ke classes/ (sebelum ECJ)");
+                writeRExtractSentinel(rJar, classesDir, rx);
+                // classes/ ditulis di luar ECJ -> outputFp stage ini tidak boleh memakai nilai lama.
+                artifactsTouched = true;
+            }
         }
         File srcHashFile = new File(work, "source-hash.txt");
         long tEcj = System.currentTimeMillis();
@@ -1235,7 +1264,10 @@ public class BuildPipeline {
             String fpu = userResFp;
             File fpuf = new File(work, ".userfp");
             String prevU = read(fpuf);
-            if (!(prevU != null && prevU.equals(fpu) && userZip.exists())) {
+            long tCompileUser = System.currentTimeMillis();   // DEXRES-V1: rincian waktu resource
+            if (prevU != null && prevU.equals(fpu) && userZip.exists()) {
+                log.log("[time] res compile user: 0 ms (cache)");
+            } else {
                 // Compile ke file BARU lalu ganti (atomic). JANGAN `aapt2 compile -o userZip` langsung:
                 // aapt2 MENAMBAH entri ke zip tujuan bila file itu masih ada, dan delete di FUSE/ART bisa
                 // gagal senyap -> zip berisi entri LAMA + BARU dengan nama sama (mis. values_strings.arsc.flat
@@ -1283,6 +1315,7 @@ public class BuildPipeline {
                     }
                 }
                 write(fpuf, fpu);
+                log.log("[time] res compile user: " + (System.currentTimeMillis() - tCompileUser) + " ms");
             }
         }
         if (libZip == null && !hasUser) { log.problem("tidak ada resource utk di-link"); return false; }
@@ -1316,6 +1349,7 @@ public class BuildPipeline {
                 log.log("[res] link reuse DIBATALKAN (gen/ lebih tua dari resources.ap_) -> link ulang");
             } else {
                 log.log("[res] link reuse (resource tak berubah)");
+                log.log("[time] res link: 0 ms (reuse)");
                 return true;
             }
         }
@@ -1345,9 +1379,42 @@ public class BuildPipeline {
         lc.add("--auto-add-overlay");
         if (libZip != null) lc.add(libZip.getAbsolutePath());
         if (hasUser) { lc.add("-R"); lc.add(userZip.getAbsolutePath()); }
-        log.log("[res] link: lib-merged + user(-R), extra-packages=" + String.join(":", extraPkgList));
-        boolean ok = pr.run(lc, "aapt2 link");
+        // DEXRES-V1: --stable-ids menjaga id resource tetap antar-build. Tanpa ini, tambah/hapus
+        // satu resource bisa menggeser tabel id -> R.java/R.jar berubah -> konteks Kotlin berubah
+        // -> FULL Kotlin + ECJ penuh, padahal yang berubah cuma resource. Link-nya sendiri tetap
+        // penuh (tak diklaim lebih cepat); yang dipotong adalah cascade sesudahnya. File ids hanya
+        // diganti SETELAH link sukses dan resources.ap_ terpasang, pola atomic yang sama.
+        File stableIds = new File(work, "stable-ids.txt");
+        File stableIdsNew = new File(work, "stable-ids.txt.new");
+        if (stableIdsNew.exists()) stableIdsNew.delete();
+        boolean hadStableIds = stableIds.isFile() && stableIds.length() > 0;
+        List<String> lcIds = new ArrayList<>(lc);
+        if (hadStableIds) { lcIds.add("--stable-ids"); lcIds.add(stableIds.getAbsolutePath()); }
+        lcIds.add("--emit-ids"); lcIds.add(stableIdsNew.getAbsolutePath());
+        log.log("[res] link: lib-merged + user(-R), extra-packages=" + String.join(":", extraPkgList)
+                + ", stable-ids=" + (hadStableIds ? "ada" : "baru"));
+        long tLink = System.currentTimeMillis();   // DEXRES-V1: rincian waktu resource
+        boolean ok = pr.run(lcIds, "aapt2 link");
+        if (!ok && hadStableIds) {
+            // File ids bisa basi/korup (mis. resource dihapus massal, format tak cocok). Buang ids,
+            // bersihkan gen/ + apTmp dari percobaan gagal, ulangi SEKALI tanpa --stable-ids tapi
+            // tetap --emit-ids supaya ids segar tercatat untuk build berikut. Bila ini pun gagal,
+            // jalur kegagalan existing di bawah yang berlaku (ap_ + .resap-fp dibuang).
+            log.problem("[res] aapt2 link dgn stable-ids GAGAL -> buang stable-ids, ulangi link tanpa stable-ids");
+            stableIds.delete();
+            stableIdsNew.delete();
+            apTmp.delete();
+            if (rJavaDir.isDirectory()) deleteRecursive(rJavaDir);
+            rJavaDir.mkdirs();
+            apTmp = new File(work, "resources.ap_.new-" + System.nanoTime());
+            List<String> lcRetry = new ArrayList<>(lc);
+            lcRetry.set(3, apTmp.getAbsolutePath());   // lc[3] = nilai -o
+            lcRetry.add("--emit-ids"); lcRetry.add(stableIdsNew.getAbsolutePath());
+            ok = pr.run(lcRetry, "aapt2 link (tanpa stable-ids)");
+        }
+        log.log("[time] res link: " + (System.currentTimeMillis() - tLink) + " ms");
         if (!ok) {
+            stableIdsNew.delete();
             apTmp.delete();
             // Buang hasil link lama + penandanya: kalau tidak, build berikutnya bisa "link reuse"
             // memakai resources.ap_ dari build yang berbeda/tak sinkron dengan resource sekarang.
@@ -1359,6 +1426,9 @@ public class BuildPipeline {
         if (!apTmp.isFile() || apTmp.length() == 0) {
             log.problem("[res] aapt2 link tak menghasilkan resources.ap_");
             apTmp.delete(); ap_.delete(); apFpFile.delete();
+            // DEXRES-V1: link "sukses" tanpa output = ids patut dicurigai; buang sekalian supaya
+            // build berikut emit segar, bukan loop memakai ids yang sama.
+            stableIdsNew.delete(); stableIds.delete();
             return false;
         }
         try {
@@ -1369,8 +1439,31 @@ public class BuildPipeline {
             if (!apTmp.renameTo(ap_)) {
                 log.problem("[res] gagal pasang resources.ap_ baru: " + mv.getMessage());
                 apTmp.delete(); apFpFile.delete();
+                stableIdsNew.delete();   // DEXRES-V1: ids baru milik ap_ yang gagal terpasang
                 return false;
             }
+        }
+        // DEXRES-V1: resources.ap_ baru sudah terpasang -> ids hasil emit link ini jadi ids resmi.
+        // Bila emit tak menghasilkan file / gagal dipasang, buang ids lama sekalian: ids basi yang
+        // tak mencatat resource baru lebih berbahaya (id bisa bergeser diam-diam build berikut)
+        // daripada satu cascade FULL karena emit segar.
+        if (stableIdsNew.isFile() && stableIdsNew.length() > 0) {
+            boolean idsInstalled = false;
+            try {
+                java.nio.file.Files.move(stableIdsNew.toPath(), stableIds.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                idsInstalled = true;
+            } catch (Exception mv) {
+                stableIds.delete();
+                idsInstalled = stableIdsNew.renameTo(stableIds);
+            }
+            if (!idsInstalled) {
+                log.problem("[res] gagal pasang stable-ids baru -> ids dibuang (emit segar build berikut)");
+                stableIds.delete(); stableIdsNew.delete();
+            }
+        } else {
+            if (hadStableIds) log.problem("[res] link tak menghasilkan stable-ids baru -> ids lama dibuang (emit segar build berikut)");
+            stableIds.delete(); stableIdsNew.delete();
         }
         write(apFpFile, fpRes); lastResFp = fpRes;
         // Catat fingerprint resource pada saat gen/R.java DITULIS. Dipakai [shouldDiscardGen] saat
@@ -2049,12 +2142,18 @@ public class BuildPipeline {
      * in-place. BUKAN untuk sumber proyek (README 2026-09-11/09-18: sumber wajib hash isi).
      */
     private String libHash(File jar) {
-        String key = jar.getAbsolutePath();
-        String stamp = jar.length() + ":" + jar.lastModified();
-        String v = hashMemo.get(key);
-        if (v != null && v.startsWith(stamp + "|")) return v.substring(stamp.length() + 1);
+        // DEXRES-V1: memo statis per-proses (kunci sudah memuat size+mtime). Dulu memo ini hidup
+        // di hashMemo yang di-clear tiap stage/build, jadi isi 64 jar di-hash ulang tiap build
+        // walau semua cache-hit. Sentinel "!unreadable" TIDAK dimemo: kegagalan baca sesaat tak
+        // boleh membekukan kunci cache yang salah untuk sisa proses.
+        String key = jarCacheKey(jar);
+        String v = LIB_HASH_MEMO.get(key);
+        if (v != null) return v;
         String h = hashOf(jar);
-        hashMemo.put(key, stamp + "|" + h);
+        if (!h.startsWith("!unreadable")) {
+            if (LIB_HASH_MEMO.size() > 1024) LIB_HASH_MEMO.clear();
+            LIB_HASH_MEMO.putIfAbsent(key, h);
+        }
         return h;
     }
 
@@ -2075,25 +2174,42 @@ public class BuildPipeline {
         return parts.length >= 2 && parts[1].length() > 0 ? parts[1] : null;
     }
 
-    /** Nama entry `.class` yang didefinisikan [jar] (cache per-file). Non-zip/unreadable -> kosong. */
+    /** Nama entry `.class` yang didefinisikan [jar]. Non-zip/unreadable -> kosong.
+     *  DEXRES-V1: hasil enumerasi zip di-cache statis per-proses (kunci canonical+size+mtime);
+     *  dulu cache-nya per-panggilan classpathFor, jadi 64 jar dienumerasi ulang 3-4x per dex
+     *  stage. Hanya hasil baca zip yang SUKSES yang masuk cache statis: jar korup/sesaat tak
+     *  terbaca tak boleh membekukan set kosong untuk sisa proses. Set yang dikembalikan
+     *  unmodifiable supaya pemanggil tak bisa merusak cache bersama. */
     private java.util.Set<String> classNamesOf(File jar, Map<File, java.util.Set<String>> cache) {
         java.util.Set<String> c = cache.get(jar);
         if (c != null) return c;
+        String key = jarCacheKey(jar);
+        c = CLASS_NAMES_CACHE.get(key);
+        if (c != null) { cache.put(jar, c); return c; }
         c = new java.util.HashSet<>();
+        boolean readOk = false;
         try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(jar)) {
             java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
             while (en.hasMoreElements()) {
                 String n = en.nextElement().getName();
                 if (n.endsWith(".class")) c.add(n);
             }
+            readOk = true;
         } catch (Exception ignored) {}
-        cache.put(jar, c);
-        return c;
+        java.util.Set<String> frozen = java.util.Collections.unmodifiableSet(c);
+        if (readOk) {
+            if (CLASS_NAMES_CACHE.size() > 256) CLASS_NAMES_CACHE.clear();
+            java.util.Set<String> existing = CLASS_NAMES_CACHE.putIfAbsent(key, frozen);
+            if (existing != null) frozen = existing;
+        }
+        cache.put(jar, frozen);
+        return frozen;
     }
 
     /** Buang jar classpath yang tumpang tindih: tipe yang sudah disediakan jar lebih awal dianggap
      *  duplikat. Ala CodeAssist classpathFor. Jar tanpa class (resource-only) tetap dipertahankan. */
     private List<File> classpathFor(List<File> candidates, Map<File, java.util.Set<String>> cache) {
+        long tCp = System.currentTimeMillis();   // DEXRES-V1: rincian biaya dedup classpath
         java.util.Set<String> seen = new java.util.HashSet<>();
         List<File> kept = new ArrayList<>();
         for (File jar : candidates) {
@@ -2105,6 +2221,7 @@ public class BuildPipeline {
         }
         int dropped = candidates.size() - kept.size();
         if (dropped > 0) log.log("[lib-dex] classpath dedup: buang " + dropped + " jar tumpang tindih");
+        log.log("[time] classpathFor: " + (System.currentTimeMillis() - tCp) + " ms (" + candidates.size() + " jar)");
         return kept;
     }
 
@@ -2147,18 +2264,24 @@ public class BuildPipeline {
             }
         }
         int idx = appDexCount;
+        long tCopy = System.currentTimeMillis();   // DEXRES-V1: rincian biaya salin dex library
+        int copied = 0;
         for (File jar : libJars) {
-            String h = hashOf(jar);
+            // DEXRES-V1: libHash (memo statis), bukan hashOf isi penuh 64 jar tiap build.
+            // Nilai hash-nya sama persis (md5 isi), hanya tak dibaca ulang bila stamp sama.
+            String h = libHash(jar);
             File cacheDir = new File(libDexRoot, h);
             File src = new File(cacheDir, "classes.dex");
             if (src.exists()) {
                 idx++;
                 copyFile(src, new File(dexDir, idx == 1 ? "classes.dex" : "classes" + idx + ".dex"));
+                copied++;
             } else if (!new File(cacheDir, ".ok").exists()) {
                 log.problem("[lib-dex] dex cache hilang utk " + jar.getName() + " -> library tak terpaket");
             }
             // .ok ada tanpa classes.dex = jar resource-only, NOL dex dari D8 -> memang tak ada yang dipaket.
         }
+        log.log("[time] salin dex library: " + (System.currentTimeMillis() - tCopy) + " ms (" + copied + " dex)");
         return libJars.size();
     }
 
@@ -2532,12 +2655,14 @@ public class BuildPipeline {
         }
 
         int i = 0;
+        long tCopyApp = System.currentTimeMillis();   // DEXRES-V1: rincian biaya salin dex app
         for (File src : bucketDexes) {
             String destName = i == 0 ? "classes.dex" : "classes" + (i + 1) + ".dex";
             copyFile(src, new File(dexDir, destName));
             log.log("[app-dex] bucket " + i + " -> " + destName);
             i++;
         }
+        log.log("[time] salin dex app: " + (System.currentTimeMillis() - tCopyApp) + " ms (" + bucketDexes.size() + " dex)");
         log.log("[app-dex] bucket-lite selesai: " + bucketDexes.size() + " dex files");
         return true;
     }
@@ -3313,6 +3438,68 @@ public class BuildPipeline {
             return 0;
         }
         return n;
+    }
+
+    /** DEXRES-V1: sentinel ekstraksi R: md5 R.jar + path classesDir + daftar relpath\tukuran.
+     *  Return jumlah class bila sentinel cocok DAN semua file hasil ekstraksi ada dgn ukuran
+     *  persis; 0 bila ragu (pemanggil ekstrak penuh). Isi file tak di-hash ulang (itu meniadakan
+     *  hematnya); identitas R.jar dijaga md5 isi, dan classes/ adalah artefak build yang hanya
+     *  ditulis ECJ/ekstraksi ini — syncClassManifest mempertahankan class R (rKeepKeys). */
+    private int rExtractIntactCount(File rJar, File classesDir) {
+        try {
+            String txt = read(new File(work, ".r-extract-fp"));
+            if (txt == null) return 0;
+            String[] lines = txt.split("\n");
+            if (lines.length < 3 || !"r-extract-v1".equals(lines[0].trim())) return 0;
+            if (!classesDir.getAbsolutePath().equals(lines[1].trim())) return 0;
+            String jarMd5 = Util.md5(rJar);
+            if (jarMd5 == null || !jarMd5.equals(lines[2].trim())) return 0;
+            int n = 0;
+            for (int i = 3; i < lines.length; i++) {
+                String line = lines[i];
+                if (line.isEmpty()) continue;
+                int tab = line.lastIndexOf('\t');
+                if (tab <= 0) return 0;
+                long size = Long.parseLong(line.substring(tab + 1).trim());
+                File f = new File(classesDir, line.substring(0, tab));
+                if (!f.isFile() || f.length() != size) return 0;
+                n++;
+            }
+            return n;
+        } catch (Exception e) { return 0; }
+    }
+
+    /** DEXRES-V1: tulis sentinel ekstraksi R sesudah ekstraksi sukses (tmp + move). Gagal tulis
+     *  sentinel bukan kegagalan build: build berikut cukup ekstrak ulang. */
+    private void writeRExtractSentinel(File rJar, File classesDir, int extracted) {
+        try {
+            String jarMd5 = Util.md5(rJar);
+            if (jarMd5 == null) return;
+            StringBuilder sb = new StringBuilder();
+            sb.append("r-extract-v1\n").append(classesDir.getAbsolutePath()).append('\n')
+              .append(jarMd5).append('\n');
+            int n = 0;
+            try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(rJar)) {
+                java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    java.util.zip.ZipEntry e = en.nextElement();
+                    if (e.isDirectory() || !e.getName().endsWith(".class")) continue;
+                    sb.append(e.getName()).append('\t').append(e.getSize()).append('\n');
+                    n++;
+                }
+            }
+            if (n != extracted) return;   // jar berubah di tengah jalan -> jangan catat sentinel ragu
+            File mark = new File(work, ".r-extract-fp");
+            File tmp = new File(work, ".r-extract-fp.tmp-" + System.nanoTime());
+            Util.writeText(tmp, sb.toString());
+            try {
+                java.nio.file.Files.move(tmp.toPath(), mark.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } catch (Exception mv) {
+                mark.delete();
+                if (!tmp.renameTo(mark)) tmp.delete();
+            }
+        } catch (Exception ignored) {}
     }
 
     /** True bila R.jar berisi class R app (package aplikasi), bukan hanya R library. */
