@@ -47,6 +47,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="10dp"
+        android:letterSpacing="0.009"
         android:text="Get started"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="16sp"
@@ -59,6 +60,7 @@
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="4dp"
         android:gravity="center"
+        android:letterSpacing="0.018"
         android:text="Start your new awesome project!"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="14sp" />
@@ -75,7 +77,8 @@
         android:scrollbars="none">
 
         <LinearLayout
-            android:layout_width="232dp"
+            android:id="@+id/actionsContainer"
+            android:layout_width="216dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:orientation="vertical">

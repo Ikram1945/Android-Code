@@ -231,6 +231,7 @@
     </style>
     <style name="TextAppearance.Main.BodySmall" parent="android:TextAppearance.Material.Body1">
         <item name="android:textSize">12sp</item>
+        <item name="android:letterSpacing">0.033</item>
         <item name="android:textAlignment">center</item>
     </style>
     <style name="ShapeAppearance.Main.Logo" parent="">
@@ -249,6 +250,7 @@
         <item name="android:insetLeft">0dp</item>
         <item name="android:insetRight">0dp</item>
         <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.007</item>
         <item name="android:minHeight">56dp</item>
         <item name="iconSize">24dp</item>
     </style>

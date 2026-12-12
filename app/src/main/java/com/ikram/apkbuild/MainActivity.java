@@ -48,6 +48,14 @@ public class MainActivity extends ThemedActivity {
         binding.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         binding.btnAbout.setOnClickListener(v -> startActivity(new Intent(this, AboutActivity.class)));
 
+        // Lebar kolom aksi mengikuti lebar greeting, seperti constraint
+        // start/end ke greetingText di fragment_main ACS.
+        binding.txtSubtitle.post(() -> {
+            android.view.ViewGroup.LayoutParams lp = binding.actionsContainer.getLayoutParams();
+            lp.width = binding.txtSubtitle.getWidth();
+            binding.actionsContainer.setLayoutParams(lp);
+        });
+
         requestStorageIfNeeded();
         refreshList();
     }
