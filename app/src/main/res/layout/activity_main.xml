@@ -58,6 +58,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="4dp"
+        android:gravity="center"
         android:text="Start your new awesome project!"
         android:textColor="?android:attr/textColorPrimary"
         android:textSize="14sp" />
@@ -74,10 +75,9 @@
         android:scrollbars="none">
 
         <LinearLayout
-            android:layout_width="wrap_content"
+            android:layout_width="232dp"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
-            android:minWidth="240dp"
             android:orientation="vertical">
 
             <com.google.android.material.card.MaterialCardView
@@ -91,7 +91,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnCreateTop"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
@@ -121,7 +121,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnOpenProject"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
@@ -151,7 +151,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnClone"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
@@ -181,7 +181,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnLibrary"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
@@ -211,7 +211,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnSettings"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
@@ -241,7 +241,7 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAbout"
-                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    style="@style/Widget.Main.Button"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
                     android:elevation="0dp"
