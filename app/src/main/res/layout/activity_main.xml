@@ -1,69 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tampilan utama ala Android Code Studio (ACS): toolbar rata tengah,
-     logo di tengah, "Mulai" + greeting, daftar aksi berupa kartu Material,
-     lalu daftar proyek. Semua ID lama dipertahankan agar MainActivity
-     tidak berubah. -->
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- Tampilan utama meniru 100% Android Code Studio:
+     activity_main.xml (toolbar rata tengah) + fragment_main.xml
+     (logo 80dp, Get started, greeting, daftar aksi selebar greeting)
+     + layout_main_action_item.xml (kartu margin 4dp, sudut 8dp,
+     tombol 56dp, iconPadding 8dp). Daftar proyek pindah ke
+     bottomsheet_project_list.xml seperti ACS. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground">
+    android:animateLayoutChanges="true"
+    android:background="?android:attr/colorBackground"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <com.google.android.material.appbar.AppBarLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:fitsSystemWindows="true">
 
         <com.google.android.material.appbar.MaterialToolbar
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
-            android:background="@android:color/transparent"
-            app:subtitle="IDE Android on-device"
+            app:subtitle="Your Ideas, Anywhere"
             app:subtitleCentered="true"
+            app:subtitleTextAppearance="@style/TextAppearance.Main.BodySmall"
             app:title="@string/app_name"
-            app:titleCentered="true" />
+            app:titleCentered="true"
+            app:titleTextAppearance="@style/TextAppearance.Main.TitleLarge.Bold" />
+    </com.google.android.material.appbar.AppBarLayout>
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:layout_width="64dp"
-            android:layout_height="64dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_fab"
-            android:contentDescription="@string/app_name"
-            android:padding="12dp"
-            android:src="@drawable/ic_launcher_foreground" />
+    <com.google.android.material.imageview.ShapeableImageView
+        android:layout_width="80dp"
+        android:layout_height="80dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_logo"
+        android:contentDescription="@string/app_name"
+        android:src="@drawable/ic_launcher_foreground_full"
+        app:shapeAppearance="@style/ShapeAppearance.Main.Logo" />
 
-        <TextView
-            android:id="@+id/txtAppName"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="10dp"
-            android:text="Mulai"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+    <TextView
+        android:id="@+id/txtAppName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="10dp"
+        android:text="Get started"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/txtSubtitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="4dp"
-            android:gravity="center"
-            android:paddingStart="24dp"
-            android:paddingEnd="24dp"
-            android:text="Buat proyek baru atau buka proyek Java &amp; Kotlin yang sudah ada"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="14sp" />
+    <TextView
+        android:id="@+id/txtSubtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="4dp"
+        android:text="Start your new awesome project!"
+        android:textColor="?android:attr/textColorPrimary"
+        android:textSize="14sp" />
+
+    <!-- Lebar daftar aksi = lebar greeting di atasnya, seperti
+         constraint start/end ke greetingText di fragment_main ACS. -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="16dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="32dp"
-            android:layout_marginTop="16dp"
-            android:layout_marginEnd="32dp"
+            android:layout_gravity="center_horizontal"
+            android:minWidth="240dp"
             android:orientation="vertical">
 
             <com.google.android.material.card.MaterialCardView
@@ -80,9 +94,41 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
+                    android:elevation="0dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Buat Proyek Baru"
+                    android:stateListAnimator="@null"
+                    android:text="Create project"
+                    android:textAlignment="textStart"
+                    android:textAllCaps="false"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textStyle="bold"
+                    app:cornerRadius="16dp"
+                    app:icon="@drawable/ic_add"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconTint="?attr/colorOnSurface"
+                    app:rippleColor="@android:color/transparent" />
+            </com.google.android.material.card.MaterialCardView>
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_margin="4dp"
+                app:cardBackgroundColor="?attr/colorSurfaceVariant"
+                app:cardCornerRadius="8dp"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenProject"
+                    style="@style/Widget.MaterialComponents.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="56dp"
+                    android:elevation="0dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:stateListAnimator="@null"
+                    android:text="Open existing project"
                     android:textAlignment="textStart"
                     android:textAllCaps="false"
                     android:textColor="?attr/colorOnSurface"
@@ -94,8 +140,7 @@
                     app:iconTint="?attr/colorOnSurface"
                     app:rippleColor="@android:color/transparent" />
             </com.google.android.material.card.MaterialCardView>
-
-<com.google.android.material.card.MaterialCardView
+            <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_margin="4dp"
@@ -109,10 +154,11 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:contentDescription="Clone Repo Git"
+                    android:elevation="0dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Clone Repo Git"
+                    android:stateListAnimator="@null"
+                    android:text="Clone git repository"
                     android:textAlignment="textStart"
                     android:textAllCaps="false"
                     android:textColor="?attr/colorOnSurface"
@@ -124,7 +170,6 @@
                     app:iconTint="?attr/colorOnSurface"
                     app:rippleColor="@android:color/transparent" />
             </com.google.android.material.card.MaterialCardView>
-
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -139,9 +184,10 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:contentDescription="Library"
+                    android:elevation="0dp"
                     android:ellipsize="end"
                     android:maxLines="1"
+                    android:stateListAnimator="@null"
                     android:text="Library"
                     android:textAlignment="textStart"
                     android:textAllCaps="false"
@@ -154,7 +200,6 @@
                     app:iconTint="?attr/colorOnSurface"
                     app:rippleColor="@android:color/transparent" />
             </com.google.android.material.card.MaterialCardView>
-
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -169,10 +214,11 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:contentDescription="Pengaturan"
+                    android:elevation="0dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Pengaturan"
+                    android:stateListAnimator="@null"
+                    android:text="Preferences"
                     android:textAlignment="textStart"
                     android:textAllCaps="false"
                     android:textColor="?attr/colorOnSurface"
@@ -184,7 +230,6 @@
                     app:iconTint="?attr/colorOnSurface"
                     app:rippleColor="@android:color/transparent" />
             </com.google.android.material.card.MaterialCardView>
-
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -199,10 +244,11 @@
                     style="@style/Widget.MaterialComponents.Button.TextButton"
                     android:layout_width="match_parent"
                     android:layout_height="56dp"
-                    android:contentDescription="Tentang"
+                    android:elevation="0dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:text="Tentang"
+                    android:stateListAnimator="@null"
+                    android:text="Documentation"
                     android:textAlignment="textStart"
                     android:textAllCaps="false"
                     android:textColor="?attr/colorOnSurface"
@@ -215,76 +261,5 @@
                     app:rippleColor="@android:color/transparent" />
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="20dp"
-            android:layout_marginTop="20dp"
-            android:text="Proyek"
-            android:textColor="?android:attr/textColorPrimary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
-        <ListView
-            android:id="@+id/listProjects"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginStart="12dp"
-            android:layout_marginTop="4dp"
-            android:layout_marginEnd="12dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="8dp"
-            android:paddingBottom="96dp"
-            android:scrollbars="none"
-            tools:listitem="@layout/item_project" />
-
-        <TextView
-            android:id="@+id/txtEmpty"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:lineSpacingExtra="4dp"
-            android:padding="24dp"
-            android:text="Belum ada proyek.\nTekan Buat Proyek Baru untuk mulai,\natau Clone repo dari menu di atas."
-            android:textColor="?android:attr/textColorSecondary"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/txtTagline"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:paddingStart="24dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="24dp"
-            android:paddingBottom="18dp"
-            android:textColor="?android:attr/textColorSecondary"
-            android:textSize="12sp"
-            android:textStyle="italic" />
-    </LinearLayout>
-
-    <ImageButton
-        android:id="@+id/btnMenu"
-        style="@style/IconButton.SunnyGlow"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="8dp"
-        android:layout_marginEnd="8dp"
-        android:contentDescription="Menu"
-        android:src="@drawable/ic_more_vert"
-        android:tint="?android:attr/textColorPrimary" />
-
-    <Button
-        android:id="@+id/fabCreate"
-        style="@style/Fab.SunnyGlow"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="20dp"
-        android:text="+" />
-</FrameLayout>
+    </ScrollView>
+</LinearLayout>

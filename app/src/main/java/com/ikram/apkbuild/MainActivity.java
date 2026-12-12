@@ -7,7 +7,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.Settings;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -20,7 +23,8 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/** Home: daftar proyek; header ramping dengan menu titik tiga + FAB buat. Pakai ViewBinding. */
+/** Home ala Android Code Studio: logo, Get started, daftar aksi.
+ *  Daftar proyek dibuka sebagai bottom sheet dari aksi Open existing project. */
 public class MainActivity extends ThemedActivity {
     private File projectsRoot;
     private ProjectListAdapter adapter;
@@ -35,25 +39,10 @@ public class MainActivity extends ThemedActivity {
         projectsRoot = new File(Environment.getExternalStorageDirectory(), "Ikram");
         if (!projectsRoot.exists()) projectsRoot.mkdirs();
 
-        ListView list = binding.listProjects;
-        TextView empty = binding.txtEmpty;
-        list.setEmptyView(empty);
         adapter = new ProjectListAdapter(this, new ArrayList<>());
-        list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, i, id) -> {
-            File proj = adapter.getItem(i);
-            if (hasConfig(proj)) openEditor(proj);
-            else toast(proj.getName() + " bukan proyek (tidak ada app/module.toml)");
-        });
-        list.setOnItemLongClickListener((p, v, i, id) -> {
-            File proj = adapter.getItem(i);
-            if (hasConfig(proj)) openConfig(proj); else toast("Bukan proyek");
-            return true;
-        });
-        binding.fabCreate.setOnClickListener(v -> openCreate());
-        binding.btnMenu.setOnClickListener(v -> showMainMenu(v));
-        // Kartu aksi ala Android Code Studio di tampilan utama.
+        // Daftar aksi ala Android Code Studio, urutan sama seperti ACS.
         binding.btnCreateTop.setOnClickListener(v -> openCreate());
+        binding.btnOpenProject.setOnClickListener(v -> showProjectsBottomSheet());
         binding.btnClone.setOnClickListener(v -> startActivity(new Intent(this, CloneActivity.class)));
         binding.btnLibrary.setOnClickListener(v -> startActivity(new Intent(this, LibraryActivity.class)));
         binding.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
@@ -63,7 +52,7 @@ public class MainActivity extends ThemedActivity {
         refreshList();
     }
 
-    @Override protected void onResume() { super.onResume(); refreshList(); binding.txtTagline.setText(Taglines.INSTANCE.random()); }
+    @Override protected void onResume() { super.onResume(); refreshList(); }
 
     @Override protected void onDestroy() { super.onDestroy(); binding = null; }
 
@@ -78,23 +67,40 @@ public class MainActivity extends ThemedActivity {
     private void openEditor(File proj) { Intent i = new Intent(this, EditorActivity.class); i.putExtra("path", proj.getAbsolutePath()); startActivity(i); }
     private void openCreate() { startActivity(new Intent(this, CreateProjectActivity.class)); }
 
-    /** Menu titik tiga header: semua aksi yang dulu berjajar sebagai ikon. */
-    private void showMainMenu(View anchor) {
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
-        menu.getMenu().add(0, 1, 0, "Clone Repo Git");
-        menu.getMenu().add(0, 2, 0, "Library");
-        menu.getMenu().add(0, 3, 0, "Pengaturan");
-        menu.getMenu().add(0, 4, 0, "Tentang");
-        menu.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1: startActivity(new Intent(this, CloneActivity.class)); return true;
-                case 2: startActivity(new Intent(this, LibraryActivity.class)); return true;
-                case 3: startActivity(new Intent(this, SettingsActivity.class)); return true;
-                case 4: startActivity(new Intent(this, AboutActivity.class)); return true;
-                default: return false;
-            }
+    /** Bottom sheet daftar proyek, meniru bottomsheet_project_list ACS. */
+    private void showProjectsBottomSheet() {
+        refreshList();
+        com.google.android.material.bottomsheet.BottomSheetDialog sheet =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(this);
+        View view = getLayoutInflater().inflate(R.layout.bottomsheet_project_list, null);
+        ListView list = view.findViewById(R.id.listProjects);
+        TextView empty = view.findViewById(R.id.txtEmpty);
+        list.setEmptyView(empty);
+        list.setAdapter(adapter);
+        list.setOnItemClickListener((p, v, i, id) -> {
+            File proj = adapter.getItem(i);
+            if (hasConfig(proj)) { sheet.dismiss(); openEditor(proj); }
+            else toast(proj.getName() + " bukan proyek (tidak ada app/module.toml)");
         });
-        menu.show();
+        list.setOnItemLongClickListener((p, v, i, id) -> {
+            File proj = adapter.getItem(i);
+            if (hasConfig(proj)) { sheet.dismiss(); openConfig(proj); } else toast("Bukan proyek");
+            return true;
+        });
+        EditText search = view.findViewById(R.id.searchEditText);
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) {}
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) {
+                adapter.getFilter().filter(c);
+            }
+            @Override public void afterTextChanged(Editable e) {}
+        });
+        view.findViewById(R.id.btnBrowse).setOnClickListener(v -> {
+            sheet.dismiss();
+            startActivity(new Intent(this, CloneActivity.class));
+        });
+        sheet.setContentView(view);
+        sheet.show();
     }
     private void openConfig(File proj) { Intent i = new Intent(this, ModuleConfigActivity.class); i.putExtra("path", proj.getAbsolutePath()); startActivity(i); }
 
