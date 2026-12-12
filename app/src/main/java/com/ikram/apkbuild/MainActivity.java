@@ -52,6 +52,12 @@ public class MainActivity extends ThemedActivity {
         });
         binding.fabCreate.setOnClickListener(v -> openCreate());
         binding.btnMenu.setOnClickListener(v -> showMainMenu(v));
+        // Kartu aksi ala Android Code Studio di tampilan utama.
+        binding.btnCreateTop.setOnClickListener(v -> openCreate());
+        binding.btnClone.setOnClickListener(v -> startActivity(new Intent(this, CloneActivity.class)));
+        binding.btnLibrary.setOnClickListener(v -> startActivity(new Intent(this, LibraryActivity.class)));
+        binding.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        binding.btnAbout.setOnClickListener(v -> startActivity(new Intent(this, AboutActivity.class)));
 
         requestStorageIfNeeded();
         refreshList();
