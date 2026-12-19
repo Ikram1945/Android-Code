@@ -8,19 +8,22 @@ import android.widget.TextView
  * Menu "Tentang" (About) — aktivitas pertama yang ditulis Kotlin (awal migrasi
  * Java -> Kotlin). Mewarisi ThemedActivity (Java) untuk palet + mode terang/gelap.
  *
- * Sengaja TIDAK memakai ViewBinding: file *Binding.java baru di-generate stage
- * resource ke gen/, dan kotlinc yang jalan sebelum/sesudahnya bisa tak melihat
- * package databinding ("Unresolved reference 'databinding'") tergantung cache
- * gen/ builder yang terpasang. findViewById selalu aman untuk layar sekecil ini.
+ * Sengaja TIDAK memakai ViewBinding maupun R: keduanya file hasil generate
+ * stage resource (gen/), dan kotlinc di builder terpasang bisa tak melihatnya
+ * ("Unresolved reference 'databinding'" / "'R'") tergantung cache gen/.
+ * Id dicari lewat resources.getIdentifier supaya tak ada dependensi compile
+ * ke file generate sama sekali. Layar sekecil ini tak rugi apa-apa.
  */
 class AboutActivity : ThemedActivity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
-        setContentView(R.layout.activity_about)
+        setContentView(resources.getIdentifier("activity_about", "layout", packageName))
 
-        findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.txtVersion).text = "Versi " + appVersion()
+        findViewById<Button>(resources.getIdentifier("btnBack", "id", packageName))
+            .setOnClickListener { finish() }
+        findViewById<TextView>(resources.getIdentifier("txtVersion", "id", packageName))
+            .text = "Versi " + appVersion()
     }
 
     /** versionName dari PackageInfo; fallback "?" bila tak terbaca. */
