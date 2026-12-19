@@ -49,7 +49,7 @@
             android:clipChildren="false" android:clipToPadding="false" android:orientation="vertical"
             android:paddingHorizontal="16dp" android:paddingTop="12dp" android:paddingBottom="24dp">
             <com.google.android.material.card.MaterialCardView android:id="@+id/homeContinue"
-                style="@style/Home.Card" android:layout_width="match_parent"
+                style="@style/HomeCard" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:clickable="true" android:focusable="true"
                 android:outlineAmbientShadowColor="?attr/colorPrimary"
                 android:outlineSpotShadowColor="?attr/colorPrimary"
@@ -115,7 +115,7 @@
                 android:layout_marginTop="12dp" android:baselineAligned="false"
                 android:clipChildren="false" android:orientation="horizontal">
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btnCreateTop" style="@style/Home.Card"
+                    android:id="@+id/btnCreateTop" style="@style/HomeCard"
                     android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_marginEnd="5dp" android:layout_weight="1"
                     android:clickable="true" android:focusable="true"
@@ -126,12 +126,12 @@
                         <ImageView android:layout_width="38dp" android:layout_height="38dp"
                             android:background="@drawable/home_quick_new_bg" android:importantForAccessibility="no"
                             android:padding="9.5dp" android:src="@drawable/home_ic_add" app:tint="?attr/colorOnPrimary" />
-                        <TextView style="@style/Home.QuickTitle" android:text="Baru" />
-                        <TextView style="@style/Home.QuickHint" android:text="Buat proyek" />
+                        <TextView style="@style/HomeQuickTitle" android:text="Baru" />
+                        <TextView style="@style/HomeQuickHint" android:text="Buat proyek" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btnOpenProject" style="@style/Home.Card"
+                    android:id="@+id/btnOpenProject" style="@style/HomeCard"
                     android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_marginHorizontal="5dp" android:layout_weight="1"
                     android:clickable="true" android:focusable="true"
@@ -142,12 +142,12 @@
                         <ImageView android:layout_width="38dp" android:layout_height="38dp"
                             android:background="@drawable/home_quick_open_bg" android:importantForAccessibility="no"
                             android:padding="9.5dp" android:src="@drawable/home_ic_folder" app:tint="@color/home_amber_icon" />
-                        <TextView style="@style/Home.QuickTitle" android:text="Buka" />
-                        <TextView style="@style/Home.QuickHint" android:text="Proyek lama" />
+                        <TextView style="@style/HomeQuickTitle" android:text="Buka" />
+                        <TextView style="@style/HomeQuickHint" android:text="Proyek lama" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
                 <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/btnClone" style="@style/Home.Card"
+                    android:id="@+id/btnClone" style="@style/HomeCard"
                     android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_marginStart="5dp" android:layout_weight="1"
                     android:clickable="true" android:focusable="true"
@@ -158,13 +158,13 @@
                         <ImageView android:layout_width="38dp" android:layout_height="38dp"
                             android:background="@drawable/home_quick_clone_bg" android:importantForAccessibility="no"
                             android:padding="9.5dp" android:src="@drawable/home_ic_clone" app:tint="@color/home_plum_icon" />
-                        <TextView style="@style/Home.QuickTitle" android:text="Kloning" />
-                        <TextView style="@style/Home.QuickHint" android:text="Dari Git" />
+                        <TextView style="@style/HomeQuickTitle" android:text="Kloning" />
+                        <TextView style="@style/HomeQuickHint" android:text="Dari Git" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
             <com.google.android.material.card.MaterialCardView android:id="@+id/btnLibrary"
-                style="@style/Home.Card" android:layout_width="match_parent"
+                style="@style/HomeCard" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:layout_marginTop="12dp"
                 android:clickable="true" android:focusable="true" app:cardCornerRadius="24dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -189,7 +189,7 @@
                         app:tint="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
-            <com.google.android.material.card.MaterialCardView style="@style/Home.Card"
+            <com.google.android.material.card.MaterialCardView style="@style/HomeCard"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:layout_marginTop="12dp" app:cardCornerRadius="24dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"

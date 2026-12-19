@@ -255,7 +255,7 @@
         <item name="iconSize">24dp</item>
     </style>
     <!-- Home v2 ala android-acs: kartu soft shadow + stroke tipis -->
-    <style name="Home.Card" parent="">
+    <style name="HomeCard">
         <item name="cardBackgroundColor">@color/home_card</item>
         <item name="cardCornerRadius">22dp</item>
         <item name="cardElevation">2dp</item>
@@ -264,7 +264,7 @@
         <item name="android:outlineAmbientShadowColor">@color/home_shadow</item>
         <item name="android:outlineSpotShadowColor">@color/home_shadow</item>
     </style>
-    <style name="Home.QuickTitle">
+    <style name="HomeQuickTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">8dp</item>
@@ -275,7 +275,7 @@
         <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
     </style>
-    <style name="Home.QuickHint">
+    <style name="HomeQuickHint">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">1dp</item>
