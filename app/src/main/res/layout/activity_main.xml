@@ -20,7 +20,7 @@
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
             android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
             <TextView android:id="@+id/txtGreeting" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:accessibilityHeading="true"
+                android:layout_height="wrap_content"
                 android:ellipsize="end" android:maxLines="1" android:text="ApkBuild"
                 android:textColor="?attr/colorOnSurface" android:textSize="21sp" android:textStyle="bold" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -51,8 +51,6 @@
             <com.google.android.material.card.MaterialCardView android:id="@+id/homeContinue"
                 style="@style/HomeCard" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:clickable="true" android:focusable="true"
-                android:outlineAmbientShadowColor="?attr/colorPrimary"
-                android:outlineSpotShadowColor="?attr/colorPrimary"
                 app:cardBackgroundColor="?attr/colorPrimary" app:cardCornerRadius="24dp"
                 app:cardElevation="6dp" app:strokeWidth="0dp">
                 <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -198,7 +196,7 @@
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                         android:gravity="center_vertical" android:orientation="horizontal">
                         <TextView android:layout_width="0dp" android:layout_height="wrap_content"
-                            android:layout_weight="1" android:accessibilityHeading="true"
+                            android:layout_weight="1"
                             android:text="Proyek terbaru" android:textColor="?attr/colorOnSurface"
                             android:textSize="14sp" android:textStyle="bold" />
                         <com.google.android.material.button.MaterialButton android:id="@+id/btnAllProjects"
