@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 快捷卡「打开」图标底：琥珀（取自新图标） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+  <corners android:radius="13dp" />
+  <solid android:color="@color/home_amber_container" />
+</shape>

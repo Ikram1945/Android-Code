@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主页主卡底：主题主色 + 左上提亮 / 右下压暗的斜向渐变 + 左上角柔光。
+  只叠半透明黑白，所以任何主题的主色都能用（暖阳和煦是橙，深色主题是浅杏）。
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="?attr/colorPrimary" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <gradient
+        android:angle="315"
+        android:centerColor="#00FFFFFF"
+        android:endColor="#29000000"
+        android:startColor="#29FFFFFF" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <gradient
+        android:centerX="0"
+        android:centerY="0"
+        android:endColor="#00FFFFFF"
+        android:gradientRadius="100%"
+        android:startColor="#2EFFFFFF"
+        android:type="radial" />
+    </shape>
+  </item>
+</layer-list>

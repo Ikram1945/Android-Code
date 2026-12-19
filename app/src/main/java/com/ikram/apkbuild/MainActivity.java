@@ -23,8 +23,9 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
 
-/** Home ala Android Code Studio: logo, Get started, daftar aksi.
- *  Daftar proyek dibuka sebagai bottom sheet dari aksi Open existing project. */
+/** Home v2 ala android-acs (706412584): header brand + sapaan, hero
+ *  lanjutkan proyek terakhir, 3 kartu cepat, Library, proyek terbaru.
+ *  Daftar semua proyek tetap bottom sheet dari Buka/Semua. */
 public class MainActivity extends ThemedActivity {
     private File projectsRoot;
     private ProjectListAdapter adapter;
@@ -47,14 +48,11 @@ public class MainActivity extends ThemedActivity {
         binding.btnLibrary.setOnClickListener(v -> startActivity(new Intent(this, LibraryActivity.class)));
         binding.btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         binding.btnAbout.setOnClickListener(v -> startActivity(new Intent(this, AboutActivity.class)));
+        binding.btnAllProjects.setOnClickListener(v -> showProjectsBottomSheet());
 
-        // Lebar kolom aksi mengikuti lebar greeting, seperti constraint
-        // start/end ke greetingText di fragment_main ACS.
-        binding.txtSubtitle.post(() -> {
-            android.view.ViewGroup.LayoutParams lp = binding.actionsContainer.getLayoutParams();
-            lp.width = binding.txtSubtitle.getWidth();
-            binding.actionsContainer.setLayoutParams(lp);
-        });
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        binding.txtGreeting.setText(hour < 11 ? "Selamat pagi" : hour < 15 ? "Selamat siang"
+                : hour < 19 ? "Selamat sore" : "Selamat malam");
 
         requestStorageIfNeeded();
         refreshList();
@@ -65,11 +63,73 @@ public class MainActivity extends ThemedActivity {
     @Override protected void onDestroy() { super.onDestroy(); binding = null; }
 
     private void refreshList() {
-        if (adapter == null) return;
+        if (adapter == null || binding == null) return;
         adapter.clear();
+        java.util.List<File> dirs = new ArrayList<>();
         File[] fs = projectsRoot.listFiles();
-        if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory()) adapter.add(f); }
+        if (fs != null) { Arrays.sort(fs); for (File f : fs) if (f.isDirectory()) { adapter.add(f); dirs.add(f); } }
         adapter.notifyDataSetChanged();
+        // Proyek terbaru = folder proyek (ada module.toml) paling baru diubah.
+        java.util.List<File> projects = new ArrayList<>();
+        for (File f : dirs) if (hasConfig(f)) projects.add(f);
+        projects.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        updateHero(projects.isEmpty() ? null : projects.get(0), projects.size());
+        updateRecent(projects);
+    }
+
+    private void updateHero(File proj, int total) {
+        if (proj == null) {
+            binding.txtContinueLabel.setText("Mulai");
+            binding.txtContinueAvatar.setText("A");
+            binding.txtContinueName.setText("Proyek baru");
+            binding.txtContinueMeta.setText("Mulai proyek pertamamu");
+            binding.btnContinue.setText("Buat proyek");
+            binding.txtContinueMore.setText("");
+            View.OnClickListener create = v -> openCreate();
+            binding.homeContinue.setOnClickListener(create);
+            binding.btnContinue.setOnClickListener(create);
+            return;
+        }
+        binding.txtContinueLabel.setText("Lanjutkan proyek");
+        binding.txtContinueAvatar.setText(proj.getName().substring(0, 1).toUpperCase());
+        binding.txtContinueName.setText(proj.getName());
+        binding.txtContinueMeta.setText(relativeTime(proj.lastModified()) + " · " + projectsRoot.getName());
+        binding.btnContinue.setText("Lanjut edit");
+        binding.txtContinueMore.setText(total > 1 ? (total - 1) + " proyek lain" : "");
+        View.OnClickListener open = v -> openEditor(proj);
+        binding.homeContinue.setOnClickListener(open);
+        binding.btnContinue.setOnClickListener(open);
+    }
+
+    private void updateRecent(java.util.List<File> projects) {
+        binding.recentContainer.removeAllViews();
+        binding.txtRecentEmpty.setVisibility(projects.isEmpty() ? View.VISIBLE : View.GONE);
+        int n = Math.min(3, projects.size());
+        for (int i = 0; i < n; i++) {
+            File proj = projects.get(i);
+            View row = getLayoutInflater().inflate(R.layout.item_home_recent, binding.recentContainer, false);
+            ((TextView) row.findViewById(R.id.txtRecentInitial))
+                    .setText(proj.getName().substring(0, 1).toUpperCase());
+            ((TextView) row.findViewById(R.id.txtRecentName)).setText(proj.getName());
+            ((TextView) row.findViewById(R.id.txtRecentPath)).setText(proj.getAbsolutePath());
+            ((TextView) row.findViewById(R.id.txtRecentTime)).setText(relativeTime(proj.lastModified()));
+            row.setOnClickListener(v -> openEditor(proj));
+            row.setOnLongClickListener(v -> { openConfig(proj); return true; });
+            binding.recentContainer.addView(row);
+        }
+    }
+
+    private String relativeTime(long t) {
+        long diff = System.currentTimeMillis() - t;
+        long min = diff / 60000;
+        if (min < 1) return "baru saja";
+        if (min < 60) return min + " mnt lalu";
+        long hour = min / 60;
+        if (hour < 24) return hour + " jam lalu";
+        long day = hour / 24;
+        if (day < 30) return day + " hari lalu";
+        return new java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault())
+                .format(new java.util.Date(t));
     }
     private boolean hasConfig(File proj) { return ProjectConfig.moduleTomlFile(proj).exists(); }
     private void openEditor(File proj) { Intent i = new Intent(this, EditorActivity.class); i.putExtra("path", proj.getAbsolutePath()); startActivity(i); }

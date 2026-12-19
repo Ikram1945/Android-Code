@@ -61,4 +61,12 @@
     <color name="bw_on_surface_variant_dark">#FFC5C6D0</color>
     <color name="bw_outline_dark">#FF8F9099</color>
     <color name="bw_error_dark">#FFF2B8B5</color>
+    <!-- Home v2 ala android-acs (706412584): kartu + aksen amber/plum -->
+    <color name="home_card">#FFFFFFFF</color>
+    <color name="home_card_stroke">#1F6F5A4A</color>
+    <color name="home_amber_container">#33F6B347</color>
+    <color name="home_amber_icon">#FFB8770F</color>
+    <color name="home_plum_container">#268E4A62</color>
+    <color name="home_plum_icon">#FF8E4A62</color>
+    <color name="home_shadow">#FF4A280E</color>
 </resources>

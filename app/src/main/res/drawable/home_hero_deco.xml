@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 主卡右侧装饰：新图标的层叠方块 + </>，全部白色半透明；使用处 tint 成 colorOnPrimary（保留透明度）。
+     外层平移 (-6,-2) 让 </> 方块落在画布正中、整组图形大致居中（原图形整体偏右下）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="120dp"
+  android:height="120dp"
+  android:viewportWidth="120"
+  android:viewportHeight="120">
+  <group
+    android:translateX="-6"
+    android:translateY="-2">
+  <group
+    android:pivotX="62"
+    android:pivotY="48"
+    android:rotation="32">
+    <path
+      android:fillAlpha="0.10"
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M49,20H75A15,15 0,0 1,90 35V61A15,15 0,0 1,75 76H49A15,15 0,0 1,34 61V35A15,15 0,0 1,49 20Z" />
+  </group>
+  <group
+    android:pivotX="75"
+    android:pivotY="59"
+    android:rotation="18">
+    <path
+      android:fillAlpha="0.15"
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M62,30H88A16,16 0,0 1,104 46V72A16,16 0,0 1,88 88H62A16,16 0,0 1,46 72V46A16,16 0,0 1,62 30Z" />
+  </group>
+  <group
+    android:pivotX="59"
+    android:pivotY="73"
+    android:rotation="-16">
+    <path
+      android:fillAlpha="0.09"
+      android:fillColor="#FFFFFFFF"
+      android:pathData="M46,44H72A16,16 0,0 1,88 60V86A16,16 0,0 1,72 102H46A16,16 0,0 1,30 86V60A16,16 0,0 1,46 44Z" />
+  </group>
+  <path
+    android:pathData="M56,40H76A12,12 0,0 1,88 52V72A12,12 0,0 1,76 84H56A12,12 0,0 1,44 72V52A12,12 0,0 1,56 40Z"
+    android:strokeWidth="2"
+    android:strokeAlpha="0.38"
+    android:strokeColor="#FFFFFFFF" />
+  <path
+    android:pathData="M60,55l-6,7 6,7M72,55l6,7 -6,7M68,52l-4,20"
+    android:strokeWidth="2.6"
+    android:strokeAlpha="0.55"
+    android:strokeColor="#FFFFFFFF"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round" />
+  </group>
+</vector>

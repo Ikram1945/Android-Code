@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 快捷卡「新建」图标底：主色 + 左上提亮 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="13dp" />
+      <solid android:color="?attr/colorPrimary" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <corners android:radius="13dp" />
+      <gradient
+        android:angle="315"
+        android:endColor="#00FFFFFF"
+        android:startColor="#38FFFFFF" />
+    </shape>
+  </item>
+</layer-list>
