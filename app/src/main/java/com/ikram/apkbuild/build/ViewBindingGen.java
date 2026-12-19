@@ -43,7 +43,10 @@ public class ViewBindingGen {
                     if (b != null) {
                         String java = render(b, namespace);
                         File out = new File(outDir, (namespace + "." + PACKAGE_SUFFIX).replace('.', '/') + "/" + b.simpleName + ".java");
-                        Util.writeText(out, java);
+                        // Tulis hanya bila berubah: mtime yang selalu baru membuat genHash
+                        // berubah tiap stage resource jalan -> fingerprint stage lain
+                        // ikut gugur dan cache tak pernah stabil.
+                        if (!java.equals(Util.readText(out))) Util.writeText(out, java);
                         n++;
                     }
                 } catch (Exception e) {

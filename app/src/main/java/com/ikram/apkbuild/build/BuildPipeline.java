@@ -452,6 +452,12 @@ public class BuildPipeline {
             public String outputFp() {
                 File ap_ = new File(work, "resources.ap_");
                 if (!ap_.exists()) return null;
+                // Binding WAJIB ada untuk tiap layout. Tanpa cek ini stage bisa UPTODATE
+                // dengan gen/ berisi R.java saja (mis. catatan cache tertulis saat binding
+                // belum ter-generate, atau gen/databinding terhapus) -> ViewBindingGen tak
+                // pernah jalan lagi -> kotlinc "Unresolved reference 'databinding'" berulang
+                // tiap build walau resource tak berubah. Hilang satu saja -> jalan ulang.
+                if (missingBinding(resDir)) return null;
                 // WAJIB hash gen/ juga: stageCompile membaca work/gen (R.java + *Binding.java) untuk
                 // membentuk R.jar + daftar source. Kalau gen/ tak di-hash, stage ini bisa dianggap
                 // UPTODATE padahal gen/ basi -> R.jar basi -> id/string baru hilang (FC findViewById).
@@ -598,6 +604,11 @@ public class BuildPipeline {
                     String rjarContent = rj.isFile() ? Util.md5(rj) : "-";
                     String ktCtx = Util.hashString(stLibJars + "|" + javaLevel + "|" + co
                             + "|rjar:" + rjarContent);
+                    // javaSources dibekukan saat setup, SEBELUM stage resource men-generate
+                    // *Binding.java. Segarkan dari gen/ SEKARANG supaya daftar resolution-only
+                    // yang dilihat KotlinDependents/KotlinIncremental (hash + record) sama
+                    // dengan yang benar-benar dikirim compileKotlin() ke kotlinc.
+                    refreshGenJavaSources(javaSources);
                     final KotlinIncremental kInc = new KotlinIncremental(ktOutDir, ktCtx).base(root);
                     final List<File> co2 = new ArrayList<File>(co);
                     if (ktOutDir.isDirectory()) co2.add(ktOutDir); // binary classpath = lama
@@ -3823,6 +3834,41 @@ public class BuildPipeline {
      *  risiko "mtime tak maju" yang menimpa file in-place seperti pada sumber/artefak lain.
      *  Bila aapt2 gagal di tengah sehingga gen/ terpotong, ukuran file ikut berubah -> terdeteksi.
      */
+    /** Tambahkan file .java di gen (selain R.java, termasuk Binding) yang belum ada di [javaSources]. */
+    private void refreshGenJavaSources(List<File> javaSources) {
+        File gen = new File(work, "gen");
+        if (!gen.isDirectory()) return;
+        java.util.Set<String> sudah = new java.util.HashSet<String>();
+        for (File f : javaSources) sudah.add(f.getAbsolutePath());
+        for (File g : listFilesRec(gen))
+            if (g.getName().endsWith(".java") && !g.getName().equals("R.java")
+                    && !sudah.contains(g.getAbsolutePath())) javaSources.add(g);
+        ktJavaResolve = javaSources;
+    }
+
+    /** True bila ada layout tanpa file binding pasangannya di gen/<pkg>/databinding/. */
+    private boolean missingBinding(File resDir) {
+        File layoutDir = new File(resDir, "layout");
+        if (!layoutDir.isDirectory() || appPkg == null || appPkg.isEmpty()) return false;
+        File bindDir = new File(new File(work, "gen"),
+                (appPkg + ".databinding").replace('.', '/'));
+        File[] layouts = layoutDir.listFiles();
+        if (layouts == null) return false;
+        for (File f : layouts) {
+            if (!f.getName().endsWith(".xml")) continue;
+            String base = f.getName().substring(0, f.getName().length() - 4);
+            StringBuilder sb = new StringBuilder();
+            boolean up = true;
+            for (char c : base.toCharArray()) {
+                if (c == '_') up = true;
+                else if (up) { sb.append(Character.toUpperCase(c)); up = false; }
+                else sb.append(c);
+            }
+            if (!new File(bindDir, sb.toString() + "Binding.java").isFile()) return true;
+        }
+        return false;
+    }
+
     private String genHash(File gen) {
         if (gen == null || !gen.isDirectory()) return "-";
         StringBuilder sb = new StringBuilder();
