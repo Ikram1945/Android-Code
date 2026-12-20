@@ -23,6 +23,13 @@
         <item name="colorOnSurfaceVariant">@color/on_surface_variant</item>
         <item name="colorOutline">@color/outline</item>
         <item name="colorError">@color/error</item>
+        <!-- attr M3 dipakai layout ACS (home/editor): tema induk M2 tidak mengisinya,
+             tanpa ini ?attr/colorSurfaceDim dkk gagal inflate saat runtime -->
+        <item name="colorSurfaceDim">@color/surface_container</item>
+        <item name="colorSurfaceContainer">@color/surface_container</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low</item>
+        <item name="colorPrimaryContainer">@color/primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
         <item name="android:colorBackground">@color/surface</item>
         <item name="android:colorPrimary">@color/primary</item>
         <item name="android:colorAccent">@color/primary</item>
@@ -57,6 +64,11 @@
         <item name="colorOnSurfaceVariant">@color/on_surface_variant_dark</item>
         <item name="colorOutline">@color/outline</item>
         <item name="colorError">@color/error</item>
+        <item name="colorSurfaceDim">@color/surface_container_dark</item>
+        <item name="colorSurfaceContainer">@color/surface_container_dark</item>
+        <item name="colorSurfaceContainerLow">@color/surface_container_low_dark</item>
+        <item name="colorPrimaryContainer">@color/primary_container_dark</item>
+        <item name="colorOnPrimaryContainer">@color/on_primary_container_dark</item>
         <item name="android:colorBackground">@color/surface_dark</item>
         <item name="android:colorPrimary">@color/primary_dark</item>
         <item name="android:colorPrimaryDark">@color/surface_dark</item>
@@ -89,6 +101,11 @@
         <item name="colorOnSurface">@color/bw_on_surface</item>
         <item name="colorOnSurfaceVariant">@color/bw_on_surface_variant</item>
         <item name="colorOutline">@color/bw_outline</item>
+        <item name="colorSurfaceDim">@color/bw_surface_variant</item>
+        <item name="colorSurfaceContainer">@color/bw_surface_variant</item>
+        <item name="colorSurfaceContainerLow">@color/bw_surface</item>
+        <item name="colorPrimaryContainer">@color/bw_surface_variant</item>
+        <item name="colorOnPrimaryContainer">@color/bw_on_surface</item>
         <item name="colorError">@color/bw_error</item>
         <item name="android:colorBackground">@color/bw_surface</item>
         <item name="android:colorPrimary">@color/bw_primary</item>
@@ -123,6 +140,11 @@
         <item name="colorOnSurface">@color/bw_on_surface_dark</item>
         <item name="colorOnSurfaceVariant">@color/bw_on_surface_variant_dark</item>
         <item name="colorOutline">@color/bw_outline_dark</item>
+        <item name="colorSurfaceDim">@color/bw_surface_dark</item>
+        <item name="colorSurfaceContainer">@color/bw_surface_variant_dark</item>
+        <item name="colorSurfaceContainerLow">@color/bw_surface_dark</item>
+        <item name="colorPrimaryContainer">@color/bw_surface_variant_dark</item>
+        <item name="colorOnPrimaryContainer">@color/bw_on_surface_dark</item>
         <item name="colorError">@color/bw_error_dark</item>
         <item name="android:colorBackground">@color/bw_surface_dark</item>
         <item name="android:colorPrimary">@color/bw_primary_dark</item>
