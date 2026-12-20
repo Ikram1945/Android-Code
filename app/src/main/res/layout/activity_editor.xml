@@ -10,14 +10,16 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/drawer"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="?attr/colorSurfaceDim"
+    android:fitsSystemWindows="true">
 
     <!-- ===================== konten utama ===================== -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:background="?android:attr/colorBackground">
+        android:background="?attr/colorSurface">
 
         <!-- header: tombol drawer + nama proyek + aksi -->
         <LinearLayout
@@ -25,10 +27,9 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:minHeight="?attr/actionBarSize"
             android:paddingStart="4dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="6dp">
+            android:paddingEnd="8dp">
 
             <ImageButton
                 android:id="@+id/btnMenu"
@@ -122,7 +123,7 @@
             android:id="@+id/tabScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/surface_container"
+            android:background="?attr/colorSurface"
             android:scrollbars="none">
 
             <LinearLayout
@@ -130,10 +131,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:paddingStart="4dp"
-                android:paddingEnd="4dp"
-                android:paddingTop="2dp"
-                android:paddingBottom="2dp" />
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp" />
         </HorizontalScrollView>
 
         <View
@@ -171,15 +170,15 @@
             android:layout_height="0dp"
             android:layout_weight="3"
             android:orientation="vertical"
-            android:background="@color/surface_container_low">
+            android:background="?attr/colorSurfaceContainerLow">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:background="@color/surface_container"
-                android:paddingStart="12dp"
+                android:background="?attr/colorSurfaceContainer"
+                android:paddingStart="16dp"
                 android:paddingEnd="4dp">
 
                 <TextView
@@ -234,7 +233,7 @@
                         android:text="LOG"
                         android:textStyle="bold"
                         android:gravity="center"
-                        android:padding="6dp"
+                        android:padding="12dp"
                         android:textColor="@color/primary" />
 
                     <TextView
@@ -245,7 +244,7 @@
                         android:text="PROBLEM"
                         android:textStyle="bold"
                         android:gravity="center"
-                        android:padding="6dp"
+                        android:padding="12dp"
                         android:textColor="@color/on_surface_variant" />
                 </LinearLayout>
 
@@ -277,11 +276,11 @@
 
     <!-- ===================== drawer: daftar file ===================== -->
     <LinearLayout
-        android:layout_width="300dp"
+        android:layout_width="320dp"
         android:layout_height="match_parent"
         android:layout_gravity="start"
         android:orientation="vertical"
-        android:background="@color/surface_container"
+        android:background="?attr/colorSurfaceContainerLow"
         android:fitsSystemWindows="true">
 
         <LinearLayout
@@ -289,48 +288,64 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="20dp"
+            android:paddingStart="16dp"
             android:paddingEnd="8dp"
-            android:paddingTop="10dp"
-            android:paddingBottom="8dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp">
 
-            <TextView
-                android:id="@+id/drawerTitle"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:text="FILE"
-                android:textColor="@color/on_surface_variant"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/drawerTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="File Tree"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/drawerSubtitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:ellipsize="start"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="13sp" />
+            </LinearLayout>
 
             <ImageButton
                 android:id="@+id/btnFolder"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Folder browser"
-                android:padding="6dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_folder" />
 
             <ImageButton
                 android:id="@+id/btnProjSettings"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Pengaturan proyek"
-                android:padding="6dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_settings" />
 
             <ImageButton
                 android:id="@+id/btnGit"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="Git"
-                android:padding="6dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_git" />
         </LinearLayout>
 
@@ -340,7 +355,9 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:divider="@android:color/transparent"
-            android:dividerHeight="1dp"
+            android:dividerHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
             android:paddingBottom="16dp" />
     </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>

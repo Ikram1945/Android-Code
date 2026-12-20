@@ -349,6 +349,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         loadingFile = false;
         showEmpty(false);
         binding.txtProjName.setText(new File(rel).getName());
+        if (fileAdapter != null) fileAdapter.setSelected(f);
     }
 
     /** Bahasa highlight dari ekstensi. .kt/.kts/.xml/.java -> TextMate (language-textmate);
@@ -439,6 +440,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private void refreshFileList() {
         fileAdapter.load(ProjectConfig.appDir(proj));
         binding.drawerTitle.setText(proj.getName());
+        binding.drawerSubtitle.setText(proj.getAbsolutePath());
         restoreTreeState();
     }
 

@@ -4,8 +4,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
+    android:minHeight="48dp"
     android:orientation="horizontal"
-    android:padding="8dp">
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="4dp">
 
     <FrameLayout
         android:layout_width="20dp"
@@ -25,7 +27,7 @@
     </FrameLayout>
 
     <ImageView android:id="@+id/treeIcon"
-        android:layout_width="22dp" android:layout_height="22dp"
+        android:layout_width="24dp" android:layout_height="24dp"
         android:layout_marginEnd="8dp"
         android:src="@drawable/ic_folder"
         android:tint="?attr/colorPrimary" />
@@ -33,5 +35,5 @@
     <TextView android:id="@+id/treeName"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:maxLines="1" android:ellipsize="end"
-        android:textColor="?android:attr/textColorPrimary" />
+        android:textColor="?attr/colorOnSurface" android:textSize="15sp" />
 </LinearLayout>

@@ -44,6 +44,7 @@ public class FileTreeAdapter extends BaseAdapter {
     private File root = null;
     private OnFileClick onFileClick;
     private OnFileLongClick onLongClick;
+    private String selectedPath = null;
 
     public FileTreeAdapter(Context ctx, OnFileClick onFileClick) {
         this.ctx = ctx;
@@ -52,6 +53,12 @@ public class FileTreeAdapter extends BaseAdapter {
 
     public void setOnFileClick(OnFileClick l) { this.onFileClick = l; }
     public void setOnFileLongClick(OnFileLongClick l) { this.onLongClick = l; }
+
+    /** tandai file yang sedang dibuka agar barisnya tersorot di tree. */
+    public void setSelected(File f) {
+        selectedPath = f == null ? null : key(f);
+        notifyDataSetChanged();
+    }
     public Set<String> getExpanded() { return expanded; }
     public void setExpanded(File dir, boolean open) { if (open) expanded.add(key(dir)); else expanded.remove(key(dir)); }
     private String key(File f) { return f.getAbsolutePath(); }
@@ -130,7 +137,7 @@ public class FileTreeAdapter extends BaseAdapter {
         }
 
         ((TextView) v.findViewById(R.id.treeName)).setText(r.file.getName());
-        int indent = 12 * r.depth + 8;
+        int indent = 12 * r.depth + 16;
 
         if (r.dir) {
             boolean open = expanded.contains(key(r.file));
@@ -149,7 +156,9 @@ public class FileTreeAdapter extends BaseAdapter {
             if (onLongClick != null) onLongClick.onMenu(r.file, r.dir, r.depth);
             return true;
         });
-        v.setPaddingRelative(dp(indent), dp(8), dp(8), dp(8));
+        v.setBackgroundResource(key(r.file).equals(selectedPath)
+                ? R.drawable.tree_row_selected : android.R.color.transparent);
+        v.setPaddingRelative(dp(indent), dp(4), dp(8), dp(4));
         return v;
     }
 
