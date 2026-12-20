@@ -31,6 +31,9 @@ public class SettingsActivity extends ThemedActivity {
         binding.rowSystem.setOnClickListener(v -> choose(ROW_SYSTEM));
         binding.rowLight.setOnClickListener(v -> choose(ROW_LIGHT));
         binding.rowDark.setOnClickListener(v -> choose(ROW_DARK));
+        binding.rowMemAuto.setOnClickListener(v -> chooseMemory(AppSettings.MEM_AUTO));
+        binding.rowMemOn.setOnClickListener(v -> chooseMemory(AppSettings.MEM_ON));
+        binding.rowMemOff.setOnClickListener(v -> chooseMemory(AppSettings.MEM_OFF));
 
         refresh();
     }
@@ -45,6 +48,13 @@ public class SettingsActivity extends ThemedActivity {
         setActive(binding.rowSystem, Themes.nightMode(this) == Themes.SYSTEM);
         setActive(binding.rowLight, Themes.nightMode(this) == Themes.LIGHT);
         setActive(binding.rowDark, Themes.nightMode(this) == Themes.DARK);
+        int mem = AppSettings.lowMemoryMode(this);
+        setActive(binding.rowMemAuto, mem == AppSettings.MEM_AUTO);
+        setActive(binding.rowMemOn, mem == AppSettings.MEM_ON);
+        setActive(binding.rowMemOff, mem == AppSettings.MEM_OFF);
+        binding.txtMemSub.setText("Mode sekarang: " + AppSettings.lowMemoryLabel(this)
+                + ". Cache lebih kecil dan pemanasan latar dilewati, supaya sistem "
+                + "lebih jarang menutup APK saat build. Berlaku saat proyek dibuka berikutnya.");
     }
 
     private String nightLabel() {
@@ -96,6 +106,11 @@ public class SettingsActivity extends ThemedActivity {
     private boolean nightWasForced() {
         int m = Themes.nightMode(this);
         return m == Themes.LIGHT || m == Themes.DARK;
+    }
+
+    private void chooseMemory(int mode) {
+        AppSettings.setLowMemoryMode(this, mode);
+        refresh();
     }
 
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }

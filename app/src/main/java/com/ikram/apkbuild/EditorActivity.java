@@ -448,6 +448,10 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
 
     /** Indexing saat buka proyek: tombol Run ditiadakan sementara, hangatkan cache agar build cepat. */
     private void startIndexing() {
+        if (AppSettings.isLowMemory(this)) {
+            appendLog("\n[index] mode hemat memori: pemanasan latar dilewati");
+            return;
+        }
         indexing = true;
         buildBtn.setEnabled(false);
         ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
