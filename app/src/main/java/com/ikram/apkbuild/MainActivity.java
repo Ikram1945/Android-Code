@@ -60,6 +60,14 @@ public class MainActivity extends ThemedActivity {
 
     @Override protected void onResume() { super.onResume(); refreshList(); }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && AppSettings.isLowMemory(this)) {
+            com.ikram.apkbuild.build.BuildPipeline.trimStaticCaches();
+            com.ikram.apkbuild.build.InProcessTools.clearCache();
+        }
+    }
+
     @Override protected void onDestroy() { super.onDestroy(); binding = null; }
 
     private void refreshList() {

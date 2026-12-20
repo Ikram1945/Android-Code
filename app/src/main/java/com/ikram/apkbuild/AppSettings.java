@@ -11,10 +11,16 @@ import android.content.Context;
 public final class AppSettings {
     private static final String PREFS = "apkbuild_app";
     private static final String KEY_LOW_MEMORY = "low_memory_mode";
+    private static final String KEY_COMPILER_EXEC = "compiler_exec";
 
     public static final int MEM_AUTO = 0;
     public static final int MEM_ON = 1;
     public static final int MEM_OFF = 2;
+
+    /** Eksekusi compiler: ikut proyek, paksa fork proses sementara, atau paksa dalam proses. */
+    public static final int EXEC_PROJECT = 0;
+    public static final int EXEC_FORK = 1;
+    public static final int EXEC_INPROCESS = 2;
 
     private AppSettings() {}
 
@@ -43,6 +49,14 @@ public final class AppSettings {
         if (mode == MEM_ON) return true;
         if (mode == MEM_OFF) return false;
         return detectedLowMemory(c);
+    }
+
+    public static int compilerExec(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_COMPILER_EXEC, EXEC_PROJECT);
+    }
+
+    public static void setCompilerExec(Context c, int v) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_COMPILER_EXEC, v).apply();
     }
 
     public static String lowMemoryLabel(Context c) {

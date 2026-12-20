@@ -3,6 +3,7 @@ package com.ikram.apkbuild.build;
 import android.app.ActivityManager;
 import android.content.Context;
 
+import com.ikram.apkbuild.AppSettings;
 import com.ikram.apkbuild.ProjectConfig;
 import com.ikram.apkbuild.Util;
 import com.ikram.apkbuild.toolchain.JvmRunner;
@@ -223,6 +224,25 @@ public class BuildPipeline {
      *   - resolve library ke cache disk (unduh sekali; reuse lintas build).
      * TIDAK menghasilkan APK. Dipanggil background di EditorActivity; tombol Build mati sampai selesai.
      */
+    /** Pengaturan murni APK (Build Runtime) menimpa pilihan proyek bila user memaksanya. */
+    private void applyAppSettings() {
+        int exec = AppSettings.compilerExec(ctx);
+        if (exec == AppSettings.EXEC_FORK) {
+            cfg.javaExec = "fork";
+            if (!"forkworker".equals(cfg.kotlinExec)) cfg.kotlinExec = "fork";
+        } else if (exec == AppSettings.EXEC_INPROCESS) {
+            cfg.javaExec = "inprocess";
+            cfg.kotlinExec = "inprocess";
+        }
+        if (AppSettings.isLowMemory(ctx)) trimStaticCaches();
+    }
+
+    /** Kecilkan cache statis antar-build (mode hemat memori / app ke background). */
+    public static void trimStaticCaches() {
+        if (LIB_HASH_MEMO.size() > 64) LIB_HASH_MEMO.clear();
+        if (CLASS_NAMES_CACHE.size() > 32) CLASS_NAMES_CACHE.clear();
+    }
+
     public void stopWorker() {
         try { ktWorker.stop(); } catch (Throwable ignored) {}
     }
@@ -231,6 +251,7 @@ public class BuildPipeline {
         this.root = projectRoot;
         this.cfg = ProjectConfig.load(projectRoot);
         if (cfg == null) return false;
+        applyAppSettings();
         this.appPkg = cfg.packageName;
         this.javaLevel = cfg.javaLevel;
         this.minApi = cfg.minSdk;
@@ -293,6 +314,7 @@ public class BuildPipeline {
         this.root = projectRoot;
         this.cfg = ProjectConfig.load(projectRoot);
         if (cfg == null) { log.problem("Tidak ada module.toml di " + projectRoot); return false; }
+        applyAppSettings();
         this.appPkg = cfg.packageName;
         this.javaLevel = cfg.javaLevel;
         this.minApi = cfg.minSdk;

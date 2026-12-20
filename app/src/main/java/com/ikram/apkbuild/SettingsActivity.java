@@ -34,6 +34,9 @@ public class SettingsActivity extends ThemedActivity {
         binding.rowMemAuto.setOnClickListener(v -> chooseMemory(AppSettings.MEM_AUTO));
         binding.rowMemOn.setOnClickListener(v -> chooseMemory(AppSettings.MEM_ON));
         binding.rowMemOff.setOnClickListener(v -> chooseMemory(AppSettings.MEM_OFF));
+        binding.rowExecProject.setOnClickListener(v -> chooseExec(AppSettings.EXEC_PROJECT));
+        binding.rowExecFork.setOnClickListener(v -> chooseExec(AppSettings.EXEC_FORK));
+        binding.rowExecInprocess.setOnClickListener(v -> chooseExec(AppSettings.EXEC_INPROCESS));
 
         refresh();
     }
@@ -52,6 +55,10 @@ public class SettingsActivity extends ThemedActivity {
         setActive(binding.rowMemAuto, mem == AppSettings.MEM_AUTO);
         setActive(binding.rowMemOn, mem == AppSettings.MEM_ON);
         setActive(binding.rowMemOff, mem == AppSettings.MEM_OFF);
+        int exec = AppSettings.compilerExec(this);
+        setActive(binding.rowExecProject, exec == AppSettings.EXEC_PROJECT);
+        setActive(binding.rowExecFork, exec == AppSettings.EXEC_FORK);
+        setActive(binding.rowExecInprocess, exec == AppSettings.EXEC_INPROCESS);
         binding.txtMemSub.setText("Mode sekarang: " + AppSettings.lowMemoryLabel(this)
                 + ". Cache lebih kecil dan pemanasan latar dilewati, supaya sistem "
                 + "lebih jarang menutup APK saat build. Berlaku saat proyek dibuka berikutnya.");
@@ -110,6 +117,11 @@ public class SettingsActivity extends ThemedActivity {
 
     private void chooseMemory(int mode) {
         AppSettings.setLowMemoryMode(this, mode);
+        refresh();
+    }
+
+    private void chooseExec(int mode) {
+        AppSettings.setCompilerExec(this, mode);
         refresh();
     }
 
