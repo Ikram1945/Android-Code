@@ -396,7 +396,6 @@ class CreateProjectActivity : ThemedActivity() {
             visibility = View.GONE
         }
         page.addView(buildOptionsBody)
-        refreshBuildHeader(false)
 
         val rowVer = LinearLayout(this)
         val verName = input("versionName", singleLine = true)
@@ -467,6 +466,7 @@ class CreateProjectActivity : ThemedActivity() {
             setPadding(4.dp, 4.dp, 4.dp, 4.dp)
         }
         buildOptionsBody.addView(txtLibStatus)
+        refreshBuildHeader(false)
         return page
     }
 
