@@ -333,44 +333,131 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/btnFolder"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Folder browser"
-                android:padding="12dp"
-                android:src="@drawable/ic_folder" />
 
-            <ImageButton
-                android:id="@+id/btnProjSettings"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Pengaturan proyek"
-                android:padding="12dp"
-                android:src="@drawable/ic_settings" />
 
-            <ImageButton
-                android:id="@+id/btnGit"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Git"
-                android:padding="12dp"
-                android:src="@drawable/ic_git" />
+
+
+
         </LinearLayout>
 
         <ListView
             android:id="@+id/listFiles"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:clipToPadding="false"
             android:divider="@android:color/transparent"
             android:dividerHeight="0dp"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:paddingBottom="16dp" />
+
+        <!-- navigasi bawah sidebar ala ACS: bar 72dp, item 72x72 ikon di
+             atas label, latar colorSurfaceContainerLow -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="72dp"
+            android:background="?attr/colorSurfaceContainerLow"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnNavFiles"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                android:insetTop="8dp"
+                android:insetBottom="8dp"
+                android:insetLeft="8dp"
+                android:insetRight="8dp"
+                android:padding="4dp"
+                android:text="File"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                app:backgroundTint="?attr/colorPrimaryContainer"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_folder"
+                app:iconGravity="textTop"
+                app:iconPadding="0dp"
+                app:iconSize="24dp"
+                app:iconTint="?attr/colorOnPrimaryContainer"
+                app:strokeWidth="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFolder"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                android:insetTop="8dp"
+                android:insetBottom="8dp"
+                android:insetLeft="8dp"
+                android:insetRight="8dp"
+                android:padding="4dp"
+                android:text="Folder"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_folder"
+                app:iconGravity="textTop"
+                app:iconPadding="0dp"
+                app:iconSize="24dp"
+                app:iconTint="?attr/colorOnSurfaceVariant"
+                app:strokeWidth="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnProjSettings"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                android:insetTop="8dp"
+                android:insetBottom="8dp"
+                android:insetLeft="8dp"
+                android:insetRight="8dp"
+                android:padding="4dp"
+                android:text="Pengaturan"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_settings"
+                app:iconGravity="textTop"
+                app:iconPadding="0dp"
+                app:iconSize="24dp"
+                app:iconTint="?attr/colorOnSurfaceVariant"
+                app:strokeWidth="0dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnGit"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="72dp"
+                android:layout_height="72dp"
+                android:minWidth="40dp"
+                android:minHeight="40dp"
+                android:insetTop="8dp"
+                android:insetBottom="8dp"
+                android:insetLeft="8dp"
+                android:insetRight="8dp"
+                android:padding="4dp"
+                android:text="Git"
+                android:textSize="11sp"
+                android:textAllCaps="false"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                app:cornerRadius="12dp"
+                app:icon="@drawable/ic_git"
+                app:iconGravity="textTop"
+                app:iconPadding="0dp"
+                app:iconSize="24dp"
+                app:iconTint="?attr/colorOnSurfaceVariant"
+                app:strokeWidth="0dp" />
+        </LinearLayout>
     </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>
 
