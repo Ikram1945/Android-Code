@@ -2,14 +2,14 @@
 <resources>
     <!-- ================================================================
          Sunny Glow (palet AndroidIDE/ACS) & Blue Wave (AndroidIDE-R)
-         theme — AppCompatActivity parent Theme.MaterialComponents (M2).
+         theme — parent Theme.Material3 (M3), sama seperti ACS.
          Item di-set 2 versi: attr M2 (colorPrimary, colorSurfaceVariant,
          ...) utk komponen AppCompat/Material & drawable pakai ?attr,
          DAN android:* utk view framework.
          ================================================================ -->
 
     <!-- Sunny Glow light (default) -->
-    <style name="Theme.App" parent="Theme.MaterialComponents.Light.NoActionBar">
+    <style name="Theme.App" parent="Theme.Material3.Light.NoActionBar">
         <!-- attr Material/AppCompat -->
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryVariant">@color/primary</item>
@@ -55,7 +55,7 @@
     </style>
 
     <!-- Sunny Glow dark -->
-    <style name="Theme.App.Dark" parent="Theme.MaterialComponents.NoActionBar">
+    <style name="Theme.App.Dark" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/primary_dark</item>
         <item name="colorPrimaryVariant">@color/primary_dark</item>
         <item name="colorSecondary">@color/primary_dark</item>
@@ -97,7 +97,7 @@
     </style>
 
     <!-- Blue Wave light (preset ala AndroidIDE-R theme_blue_wave.xml) -->
-    <style name="Theme.App.BlueWave" parent="Theme.MaterialComponents.Light.NoActionBar">
+    <style name="Theme.App.BlueWave" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/bw_primary</item>
         <item name="colorPrimaryVariant">@color/bw_primary</item>
         <item name="colorSecondary">@color/bw_secondary</item>
@@ -136,7 +136,7 @@
     </style>
 
     <!-- Blue Wave dark -->
-    <style name="Theme.App.BlueWave.Dark" parent="Theme.MaterialComponents.NoActionBar">
+    <style name="Theme.App.BlueWave.Dark" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/bw_primary_dark</item>
         <item name="colorPrimaryVariant">@color/bw_primary_dark</item>
         <item name="colorSecondary">@color/bw_secondary_dark</item>
