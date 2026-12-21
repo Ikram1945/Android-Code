@@ -763,12 +763,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         for (String line : logBuf.toString().split("\n")) {
             String l = line.toLowerCase(java.util.Locale.ROOT);
             boolean important = l.contains("ms)") || l.contains("==")
-                    || l.contains("[fail]") || l.contains("error")
-                    || l.contains("compile") || l.contains("dex")
-                    || l.contains("sign") || l.contains("install")
-                    || l.contains("resource") || l.contains("aapt")
-                    || l.contains("kotlin") || l.contains("java")
-                    || l.contains("[status]") || l.contains("[!]");
+                    || l.contains("[fail]") || l.contains("[!]")
+                    || l.contains("[status] toolchain")
+                    || (l.contains("error") && !l.contains("0 error"));
             if (important && !line.trim().isEmpty()) out.append(line).append('\n');
         }
         return out.toString();
