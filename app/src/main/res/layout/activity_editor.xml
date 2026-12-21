@@ -7,6 +7,7 @@
 -->
 <androidx.drawerlayout.widget.DrawerLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/drawer"
     android:layout_width="match_parent"
@@ -15,6 +16,11 @@
     android:fitsSystemWindows="true">
 
     <!-- ===================== konten utama ===================== -->
+    <androidx.coordinatorlayout.widget.CoordinatorLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="?attr/colorSurfaceDim">
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -145,7 +151,8 @@
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="7">
+            android:layout_weight="1"
+            android:layout_marginBottom="64dp">
 
             <io.github.rosemoe.sora.widget.CodeEditor
                 android:id="@+id/editor"
@@ -163,102 +170,125 @@
                 android:textSize="14sp" />
         </FrameLayout>
 
-        <!-- panel konsol build bawah: seluruh panel bisa ditutup/buka dari tombol toolbar -->
+    </LinearLayout>
+
+    <!-- panel konsol/log bawah ala ACS EditorBottomSheet: peek 56dp berisi kartu
+         status build, geser ke atas untuk membuka log, geser ke bawah menutup -->
+    <LinearLayout
+        android:id="@+id/consolePanel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:background="?attr/colorSurface"
+        app:behavior_hideable="false"
+        app:behavior_peekHeight="64dp"
+        app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior">
+
+        <!-- kartu status build (layout_editor_build_status ACS): margin 16dp,
+             radius 16dp, tinggi 56dp, teks status tengah + petunjuk geser 8sp -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/consoleHeader"
+            android:layout_width="match_parent"
+            android:layout_height="56dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            app:cardBackgroundColor="?attr/colorSurfaceContainerLow"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
+
+                <TextView
+                    android:id="@+id/txtBuildStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:text="Log build"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:id="@+id/txtSwipeHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="Geser ke atas atau ketuk untuk output build, log, dan lainnya."
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="8sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
         <LinearLayout
-            android:id="@+id/consolePanel"
+            android:id="@+id/consoleBody"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="3"
-            android:orientation="vertical"
-            android:background="?attr/colorSurfaceContainerLow">
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <ProgressBar
+                android:id="@+id/buildProgress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone"
+                android:indeterminate="true" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
-                android:gravity="center_vertical"
-                android:background="?attr/colorSurfaceContainer"
-                android:paddingStart="16dp"
-                android:paddingEnd="4dp">
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp">
 
                 <TextView
+                    android:id="@+id/tabLog"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:gravity="start"
-                    android:padding="8dp"
-                    android:text="Log build"
-                    android:textColor="@color/on_surface"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:text="LOG"
+                    android:textStyle="bold"
+                    android:gravity="center"
+                    android:padding="12dp"
+                    android:textColor="@color/primary" />
 
-                <ImageButton
-                    android:id="@+id/btnCopy"
-                    style="@style/IconButton.SunnyGlow"
-                    android:layout_width="wrap_content"
+                <TextView
+                    android:id="@+id/tabProblem"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:contentDescription="Salin log"
-                    android:src="@drawable/ic_copy"
-                    android:tint="@color/on_surface_variant"
-                    android:backgroundTint="@android:color/transparent" />
+                    android:layout_weight="1"
+                    android:text="PROBLEM"
+                    android:textStyle="bold"
+                    android:gravity="center"
+                    android:padding="12dp"
+                    android:textColor="@color/on_surface_variant" />
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/consoleBody"
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="@color/outline"
+                android:alpha="0.3" />
+
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <ProgressBar
-                    android:id="@+id/buildProgress"
-                    style="?android:attr/progressBarStyleHorizontal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:visibility="gone"
-                    android:indeterminate="true" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:paddingStart="8dp"
-                    android:paddingEnd="8dp">
-
-                    <TextView
-                        android:id="@+id/tabLog"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="LOG"
-                        android:textStyle="bold"
-                        android:gravity="center"
-                        android:padding="12dp"
-                        android:textColor="@color/primary" />
-
-                    <TextView
-                        android:id="@+id/tabProblem"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="PROBLEM"
-                        android:textStyle="bold"
-                        android:gravity="center"
-                        android:padding="12dp"
-                        android:textColor="@color/on_surface_variant" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/outline"
-                    android:alpha="0.3" />
+                android:layout_weight="1">
 
                 <ScrollView
                     android:id="@+id/scrollConsole"
                     android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1">
+                    android:layout_height="match_parent">
 
                     <TextView
                         android:id="@+id/txtConsole"
@@ -266,13 +296,39 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="monospace"
                         android:padding="10dp"
+                        android:paddingBottom="150dp"
                         android:textColor="@color/on_surface"
                         android:textIsSelectable="true"
                         android:textSize="12sp" />
                 </ScrollView>
-            </LinearLayout>
+
+                <!-- FAB ala ACS: bagikan/salin di atas, bersihkan log di bawah -->
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|end"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <com.google.android.material.floatingactionbutton.FloatingActionButton
+                        android:id="@+id/btnCopy"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="16dp"
+                        android:contentDescription="Salin log"
+                        android:src="@drawable/ic_share" />
+
+                    <com.google.android.material.floatingactionbutton.FloatingActionButton
+                        android:id="@+id/btnClearLog"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="Bersihkan log"
+                        android:src="@drawable/ic_sweep_delete" />
+                </LinearLayout>
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
+    </androidx.coordinatorlayout.widget.CoordinatorLayout>
 
     <!-- ===================== drawer: daftar file ===================== -->
     <LinearLayout

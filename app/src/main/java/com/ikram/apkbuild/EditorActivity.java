@@ -26,6 +26,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.ikram.apkbuild.build.BuildPipeline;
 import com.ikram.apkbuild.build.InProcessTools;
 import com.ikram.apkbuild.databinding.ActivityEditorBinding;
@@ -62,8 +63,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private final StringBuilder errBuf = new StringBuilder();
     private int errorCount = 0;
     private boolean showingErr = false;
-    /** panel konsol build bisa ditutup/buka (toggle). */
-    private boolean consoleOpen = true;
+    /** panel konsol build: bottom sheet ala ACS, geser naik/turun. */
+    private boolean consoleOpen = false;
+    private BottomSheetBehavior<View> consoleBehavior;
     private volatile boolean indexing = false;
     private Thread indexingThread;
     /** BuildPipeline terakhir yang dibuat (warm/build), untuk menghentikan fork worker saat keluar. */
@@ -136,10 +138,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         showEmpty(true);
         restoreTabs();
 
-        // pulihkan status konsol (tertutup/terbuka) antar sesi
-        consoleOpen = prefs().getBoolean(consoleKey(), true);
-        binding.consolePanel.setVisibility(consoleOpen ? View.VISIBLE : View.GONE);
-        binding.btnToggleConsole.setImageResource(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
+        setupConsoleSheet();
 
         tc = new ToolchainManager(this, this);
         new Thread(() -> {
@@ -515,11 +514,63 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     /** Toggle seluruh panel konsol: sembunyikan (editor penuh) atau buka lagi. */
     private String consoleKey() { return "console_open_" + proj.getName(); }
 
+    /** Bottom sheet konsol ala ACS EditorBottomSheet: peek kartu status 56dp,
+     *  geser ke atas membuka log (setengah lalu penuh), geser ke bawah menutup. */
+    private void setupConsoleSheet() {
+        consoleBehavior = BottomSheetBehavior.from(binding.consolePanel);
+        consoleBehavior.setHideable(false);
+        consoleBehavior.setFitToContents(false);
+        consoleBehavior.setHalfExpandedRatio(0.5f);
+        consoleBehavior.setPeekHeight((int) (64 * getResources().getDisplayMetrics().density));
+        consoleOpen = prefs().getBoolean(consoleKey(), false);
+        consoleBehavior.setState(consoleOpen
+                ? BottomSheetBehavior.STATE_HALF_EXPANDED
+                : BottomSheetBehavior.STATE_COLLAPSED);
+        updateConsoleToggleIcon();
+        consoleBehavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
+            @Override public void onStateChanged(View sheet, int newState) {
+                if (newState == BottomSheetBehavior.STATE_COLLAPSED) {
+                    consoleOpen = false;
+                } else if (newState == BottomSheetBehavior.STATE_HALF_EXPANDED
+                        || newState == BottomSheetBehavior.STATE_EXPANDED) {
+                    consoleOpen = true;
+                } else return;
+                prefs().edit().putBoolean(consoleKey(), consoleOpen).apply();
+                updateConsoleToggleIcon();
+                binding.txtSwipeHint.setText(consoleOpen
+                        ? "Geser ke bawah untuk menutup log."
+                        : "Geser ke atas atau ketuk untuk output build, log, dan lainnya.");
+            }
+            @Override public void onSlide(View sheet, float slideOffset) {}
+        });
+        binding.consoleHeader.setOnClickListener(v -> toggleConsole());
+        binding.btnClearLog.setOnClickListener(v -> {
+            logBuf.setLength(0);
+            errBuf.setLength(0);
+            errorCount = 0;
+            binding.tabProblem.setText("PROBLEM");
+            binding.txtConsole.setText("");
+            binding.txtBuildStatus.setText("Log build");
+        });
+    }
+
+    private void updateConsoleToggleIcon() {
+        binding.btnToggleConsole.setImageResource(consoleOpen
+                ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
+    }
+
     private void toggleConsole() {
-        consoleOpen = !consoleOpen;
-        prefs().edit().putBoolean(consoleKey(), consoleOpen).apply();
-        binding.consolePanel.setVisibility(consoleOpen ? View.VISIBLE : View.GONE);
-        binding.btnToggleConsole.setImageResource(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
+        if (consoleBehavior == null) return;
+        consoleBehavior.setState(consoleOpen
+                ? BottomSheetBehavior.STATE_COLLAPSED
+                : BottomSheetBehavior.STATE_HALF_EXPANDED);
+    }
+
+    /** Baris log terakhir jadi teks status di kartu peek, seperti ACS. */
+    private void updateBuildStatus(String line) {
+        if (binding == null || line == null) return;
+        String t = line.trim();
+        if (!t.isEmpty()) binding.txtBuildStatus.setText(t);
     }
 
     /** Tampilkan/sembunyikan progress bar build. */
@@ -549,6 +600,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         errorCount++;
         errBuf.append("[!] ").append(msg).append('\n');
         runOnUiThread(() -> {
+            updateBuildStatus(msg);
             if (flushLog) binding.txtConsole.setText(logBuf.toString());
             binding.tabProblem.setText("PROBLEM (" + errorCount + ")");
             if (showingErr) binding.txtConsole.setText(errBuf.toString());
@@ -565,6 +617,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         if (throttle) return; // saat indexing, jangan spam UI: buffer tetap penuh, UI refresh tiap 400ms
         runOnUiThread(() -> {
             if (binding == null) return;
+            updateBuildStatus(s);
             if (!showingErr) binding.txtConsole.setText(logBuf.toString());
             autoScroll();
         });
@@ -912,6 +965,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         buildBtn.setEnabled(false);
         errBuf.setLength(0); errorCount = 0;
         selectTab(false);
+        if (consoleBehavior != null && !consoleOpen)
+            consoleBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
         appendLog("\n============= BUILD " + proj.getName() + " =============");
         appendLog("[mulai] " + java.text.SimpleDateFormat.getDateTimeInstance().format(new java.util.Date()));
         new Thread(() -> {
