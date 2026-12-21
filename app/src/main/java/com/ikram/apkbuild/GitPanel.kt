@@ -247,11 +247,23 @@ class GitPanel(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
             btnsLp.topMargin = (12*dp).toInt()
             btns.layoutParams = btnsLp
-            fun btn(label: String, tonal: Boolean, action: () -> Unit) {
-                val b = com.google.android.material.button.MaterialButton(
-                    act, null,
-                    if (tonal) com.google.android.material.R.attr.materialButtonTonalStyle
-                    else com.google.android.material.R.attr.materialButtonOutlinedStyle)
+            fun btn(label: String, tonal: Boolean, action: () -> String) {
+                val b = com.google.android.material.button.MaterialButton(act)
+                if (tonal) {
+                    b.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                        com.google.android.material.color.MaterialColors.getColor(
+                            act, com.google.android.material.R.attr.colorSecondaryContainer, 0))
+                    b.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                        act, com.google.android.material.R.attr.colorOnSecondaryContainer, 0))
+                } else {
+                    b.backgroundTintList = android.content.res.ColorStateList.valueOf(0)
+                    b.strokeWidth = (1 * dp).toInt()
+                    b.strokeColor = android.content.res.ColorStateList.valueOf(
+                        com.google.android.material.color.MaterialColors.getColor(
+                            act, com.google.android.material.R.attr.colorOutline, 0))
+                    b.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                        act, com.google.android.material.R.attr.colorPrimary, 0))
+                }
                 b.text = label
                 b.textSize = 12f
                 b.setOnClickListener { runOp(label, action) }
