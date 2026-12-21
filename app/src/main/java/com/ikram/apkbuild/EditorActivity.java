@@ -105,7 +105,6 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
 
         binding.tabLog.setOnClickListener(v -> selectTab(false));
         binding.tabProblem.setOnClickListener(v -> selectTab(true));
-        binding.btnBack.setOnClickListener(v -> finish());
         binding.btnMenu.setOnClickListener(v -> drawer.openDrawer(GravityCompat.START));
 
         fileAdapter = new FileTreeAdapter(this, f -> {
@@ -125,14 +124,11 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             i.putExtra("path", proj.getAbsolutePath());
             startActivity(i);
         });
-        binding.btnConfig.setOnClickListener(v -> openEditorSettingsMenu());
-        binding.btnCode.setOnClickListener(v -> promptCodeTools());
-        binding.btnLibs.setOnClickListener(v -> promptLibraries());
+        binding.btnOverflow.setOnClickListener(this::showOverflowMenu);
         // (btnFont dihapus; ukuran font kini lewat menu Pengaturan editor & APK)
         binding.btnSave.setOnClickListener(v -> saveTab());
         binding.btnCopy.setOnClickListener(v -> copyLog());
         subscribeDirty();
-        binding.btnToggleConsole.setOnClickListener(v -> toggleConsole());
         buildBtn.setOnClickListener(v -> startBuild());
 
         showEmpty(true);
@@ -479,7 +475,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             runOnUiThread(() -> {
                 if (binding == null) return; // activity sudah ditutup
                 indexing = false;
-                ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_play);
+                ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_run_acs);
                 binding.txtProjName.setText(proj.getName());
                 buildBtn.setEnabled(true);
                 appendLog("[index] selesai " + (success ? "" : "(gagal, fallback build)") + " -> tombol Build aktif.");
@@ -555,8 +551,37 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     }
 
     private void updateConsoleToggleIcon() {
-        binding.btnToggleConsole.setImageResource(consoleOpen
-                ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
+        // ikon chevron toolbar sudah pindah ke menu overflow; status sheet
+        // terlihat dari kartu status di bawah.
+    }
+
+    /** Menu overflow toolbar ala ACS: ikon + tulisan untuk aksi sekunder. */
+    private void showOverflowMenu(View anchor) {
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(this, anchor);
+        android.view.Menu menu = popup.getMenu();
+        menu.add(0, 1, 0, "Pengaturan editor & APK").setIcon(R.drawable.ic_settings);
+        menu.add(0, 2, 1, "Snippet & generate kode").setIcon(R.drawable.ic_text);
+        menu.add(0, 3, 2, "Library").setIcon(R.drawable.ic_library);
+        menu.add(0, 4, 3, consoleOpen ? "Tutup log" : "Buka log")
+                .setIcon(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
+        menu.add(0, 5, 4, "Kembali ke beranda").setIcon(R.drawable.ic_arrow_back);
+        try {
+            java.lang.reflect.Method m = menu.getClass().getDeclaredMethod(
+                    "setOptionalIconsVisible", boolean.class);
+            m.setAccessible(true);
+            m.invoke(menu, true);
+        } catch (Exception ignored) {}
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: openEditorSettingsMenu(); return true;
+                case 2: promptCodeTools(); return true;
+                case 3: promptLibraries(); return true;
+                case 4: toggleConsole(); return true;
+                case 5: finish(); return true;
+                default: return false;
+            }
+        });
+        popup.show();
     }
 
     private void toggleConsole() {
@@ -576,7 +601,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     /** Tampilkan/sembunyikan progress bar build. */
     private void setBuildProgress(boolean on) {
         binding.buildProgress.setVisibility(on ? View.VISIBLE : View.GONE);
-        ((android.widget.ImageButton) buildBtn).setImageResource(on ? R.drawable.ic_build_spinner : R.drawable.ic_build_play);
+        ((android.widget.ImageButton) buildBtn).setImageResource(on ? R.drawable.ic_build_spinner : R.drawable.ic_run_acs);
         buildBtn.setEnabled(!on);
         buildBtn.clearAnimation();
         if (on) {
