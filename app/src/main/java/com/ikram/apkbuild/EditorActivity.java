@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.tabs.TabLayout;
 import com.ikram.apkbuild.build.BuildPipeline;
 import com.ikram.apkbuild.build.InProcessTools;
 import com.ikram.apkbuild.databinding.ActivityEditorBinding;
@@ -75,9 +76,10 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
 
     // ---- state editor ----
     private CodeEditor editor;
-    private LinearLayout tabStrip;
+    private TabLayout tabLayout;
+    private boolean syncingTabs = false;
     private DrawerLayout drawer;
-    /** daftar path relatif yang sedang terbuka, sejajar dengan anak tabStrip. */
+    /** daftar path relatif yang sedang terbuka, sejajar dengan tab di tabLayout. */
     private final List<String> openPaths = new ArrayList<>();
     /** adapter tree drawer (folder expand/collapse). */
     private FileTreeAdapter fileAdapter;
@@ -97,7 +99,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         buildBtn = binding.btnBuild;
 
         drawer = binding.drawer;
-        tabStrip = binding.tabStrip;
+        tabLayout = binding.tabLayout;
+        setupTabs();
         editor = binding.editor;
 
         TextMateLanguages.ensure(this);   // grammar kotlin/xml/java (assets textmate)
@@ -242,84 +245,96 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         selectTabIndex(openPaths.size() - 1);
     }
 
-    /** Tambah tombol tab baru ke strip (nama file + tombol tutup). */
-    private void addTabView(String rel) {
-        String name = new File(rel).getName();
-        LinearLayout tab = new LinearLayout(this);
-        tab.setOrientation(LinearLayout.HORIZONTAL);
-        tab.setGravity(Gravity.CENTER_VERTICAL);
-
-        android.widget.ImageView icon = new android.widget.ImageView(this);
-        icon.setImageResource(FileIconManager.forFile(name));
-        icon.setPadding((int) dp(6), (int) dp(6), (int) dp(2), (int) dp(6));
-        tab.addView(icon);
-
-        TextView title = new TextView(this);
-        title.setText(name);
-        title.setTextSize(12);
-        title.setMaxLines(1);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        title.setPadding((int) dp(6), (int) dp(6), (int) dp(4), (int) dp(6));
-        tab.addView(title);
-
-        TextView close = new TextView(this);
-        close.setText("\u2715");
-        close.setTextSize(11);
-        close.setPadding((int) dp(4), (int) dp(6), (int) dp(10), (int) dp(6));
-        tab.addView(close);
-
-        tab.setOnClickListener(v -> selectTabIndex(tabStrip.indexOfChild(tab)));
-        close.setOnClickListener(v -> closeTab(tabStrip.indexOfChild(tab)));
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMarginEnd((int) dp(2));
-        tabStrip.addView(tab, lp);
+    /** TabLayout ala ACS: ikon file + nama sebaris, indikator elastis.
+     *  Ketuk = pindah file, tekan lama = tutup tab. */
+    private void setupTabs() {
+        tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override public void onTabSelected(TabLayout.Tab tab) {
+                if (!syncingTabs) selectTabIndex(tab.getPosition());
+            }
+            @Override public void onTabUnselected(TabLayout.Tab tab) {}
+            @Override public void onTabReselected(TabLayout.Tab tab) {}
+        });
     }
 
-    /** Fokus tab index: simpan buffer tab lama, muat file tab baru ke sora, sorot tab aktif. */
-    private void selectTabIndex(int idx) {
+    /** Tambah tab baru (ikon + nama file, seperti updateTabs ACS). */
+    private void addTabView(String rel) {
+        String name = new File(rel).getName();
+        TabLayout.Tab tab = tabLayout.newTab()
+                .setText(name)
+                .setIcon(FileIconManager.forFile(name));
+        syncingTabs = true;
+        tabLayout.addTab(tab, false);
+        syncingTabs = false;
+        attachTabLongPress(tab);
+        refreshAllTabLabels();
+    }
+
+    private void attachTabLongPress(TabLayout.Tab tab) {
+        tab.view.post(() -> tab.view.setOnLongClickListener(v -> {
+            int idx = tab.getPosition();
+            if (idx >= 0) closeTab(idx);
+            return true;
+        }));
+    }
+
+    /** Label tab ala ACS: nama sama dari folder beda ditampilkan dengan
+     *  folder induknya, file belum disimpan diberi awalan *. */
+    private String tabLabel(int idx) {
+        String rel = openPaths.get(idx);
+        String name = new File(rel).getName();
+        int same = 0;
+        for (String other : openPaths) if (new File(other).getName().equals(name)) same++;
+        String label = name;
+        if (same > 1) {
+            String parent = new File(rel).getParent();
+            if (parent != null && !parent.isEmpty())
+                label = new File(parent).getName() + "/" + name;
+        }
+        return dirtyTabs.contains(idx) ? "*" + label : label;
+    }
+
+    private void refreshAllTabLabels() {
+        for (int i = 0; i < tabLayout.getTabCount() && i < openPaths.size(); i++) {
+            TabLayout.Tab tab = tabLayout.getTabAt(i);
+            if (tab != null) tab.setText(tabLabel(i));
+        }
+    }
+
+    /** Fokus tab index: simpan buffer tab lama, muat file tab baru ke sora. */
+    private void selectTabIndex(int idx) { selectTabIndex(idx, false); }
+
+    private void selectTabIndex(int idx, boolean force) {
         if (idx < 0 || idx >= openPaths.size()) return;
-        if (idx == activeIndex) return;
+        if (idx == activeIndex && !force) return;
         saveActiveFile();  // simpan perubahan buffer tab lama sebelum pindah
         activeIndex = idx;
         String rel = openPaths.get(idx);
         File f = new File(ProjectConfig.appDir(proj), rel);
         loadFile(f, rel);
-        highlightActiveTab();
-        scrollTabIntoView(idx);
+        syncingTabs = true;
+        TabLayout.Tab tab = tabLayout.getTabAt(idx);
+        if (tab != null && !tab.isSelected()) tab.select();
+        syncingTabs = false;
     }
 
-    private void highlightActiveTab() {
-        int bg = getColor(com.ikram.apkbuild.R.color.surface_container);
-        int bgMain = getColor(com.ikram.apkbuild.R.color.background);
-        int onActive = getColor(com.ikram.apkbuild.R.color.primary);
-        int onIdle = getColor(com.ikram.apkbuild.R.color.on_surface_variant);
-        for (int i = 0; i < tabStrip.getChildCount(); i++) {
-            LinearLayout tab = (LinearLayout) tabStrip.getChildAt(i);
-            boolean active = i == activeIndex;
-            tab.setBackgroundColor(active ? bgMain : bg);
-            for (int j = 0; j < tab.getChildCount(); j++) {
-                android.view.View child = tab.getChildAt(j);
-                if (child instanceof TextView) {
-                    ((TextView) child).setTextColor(active ? onActive : onIdle);
-                }
-            }
-        }
-    }
-
-    private void scrollTabIntoView(int idx) {
-        if (idx < 0 || idx >= tabStrip.getChildCount()) return;
-        final View child = tabStrip.getChildAt(idx);
-        binding.tabScroll.post(() -> binding.tabScroll.smoothScrollTo(child.getLeft(), 0));
-    }
-
-    /** Tutup tab. Kalau yang ditutup aktif, pindah ke tab di kirinya (atau berikutnya). */
+    /** Tutup tab (tekan lama). Kalau yang ditutup aktif, pindah ke tab di
+     *  kirinya (atau berikutnya). */
     private void closeTab(int idx) {
         if (idx < 0 || idx >= openPaths.size()) return;
         openPaths.remove(idx);
-        tabStrip.removeViewAt(idx);
+        syncingTabs = true;
+        tabLayout.removeTabAt(idx);
+        syncingTabs = false;
+        // geser indeks dirty sesudah tab yang ditutup
+        java.util.Set<Integer> shifted = new java.util.HashSet<>();
+        for (int d : dirtyTabs) {
+            if (d < idx) shifted.add(d);
+            else if (d > idx) shifted.add(d - 1);
+        }
+        dirtyTabs.clear();
+        dirtyTabs.addAll(shifted);
+        refreshAllTabLabels();
         if (openPaths.isEmpty()) {
             activeIndex = -1;
             editor.setText("");
@@ -327,9 +342,16 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             showEmpty(true);
             return;
         }
-        if (idx < activeIndex) selectTabIndex(activeIndex - 1);
-        else if (idx == activeIndex) selectTabIndex(Math.min(idx, openPaths.size() - 1));
-        else selectTabIndex(activeIndex);
+        if (idx < activeIndex) {
+            activeIndex--;
+            syncingTabs = true;
+            TabLayout.Tab tab = tabLayout.getTabAt(activeIndex);
+            if (tab != null && !tab.isSelected()) tab.select();
+            syncingTabs = false;
+        } else if (idx == activeIndex) {
+            activeIndex = -1;
+            selectTabIndex(Math.min(idx, openPaths.size() - 1), true);
+        }
     }
 
     /** Muat isi file ke editor + pilih bahasa dari ekstensi. */
@@ -418,18 +440,11 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         } catch (Throwable ignored) {}
     }
 
-    /** perbarui label tab (tambah/lepas tanda * kalau dirty). */
+    /** perbarui label tab (awalan * kalau dirty, seperti ACS). */
     private void refreshTabLabel(int idx) {
-        if (idx < 0 || idx >= tabStrip.getChildCount()) return;
-        LinearLayout tab = (LinearLayout) tabStrip.getChildAt(idx);
-        for (int j = 0; j < tab.getChildCount(); j++) {
-            android.view.View child = tab.getChildAt(j);
-            if (child instanceof TextView && !((TextView) child).getText().toString().equals("\u2715")) {
-                String name = new File(openPaths.get(idx)).getName();
-                ((TextView) child).setText(dirtyTabs.contains(idx) ? name + " *" : name);
-                break;
-            }
-        }
+        if (idx < 0 || idx >= tabLayout.getTabCount() || idx >= openPaths.size()) return;
+        TabLayout.Tab tab = tabLayout.getTabAt(idx);
+        if (tab != null) tab.setText(tabLabel(idx));
     }
     private void saveActiveFile() {
         if (editor == null || activeIndex < 0 || activeIndex >= openPaths.size()) return;

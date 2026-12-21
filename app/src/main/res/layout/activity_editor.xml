@@ -93,28 +93,21 @@
                 android:tint="?attr/colorOnSurface" />
         </LinearLayout>
 
-        <!-- strip tab file terbuka (horizontal, scroll) -->
-        <HorizontalScrollView
-            android:id="@+id/tabScroll"
+        <!-- strip tab file terbuka ala ACS: TabLayout scrollable, indikator
+             elastis 3dp di bawah, ikon + nama file sebaris -->
+        <com.google.android.material.tabs.TabLayout
+            android:id="@+id/tabLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/colorSurface"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/tabStrip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp" />
-        </HorizontalScrollView>
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/outline"
-            android:alpha="0.3" />
+            app:tabGravity="start"
+            app:tabIndicatorAnimationMode="elastic"
+            app:tabIndicatorFullWidth="false"
+            app:tabIndicatorGravity="bottom"
+            app:tabIndicatorHeight="3dp"
+            app:tabInlineLabel="true"
+            app:tabMaxWidth="0px"
+            app:tabMode="scrollable" />
 
         <!-- editor sora (isi utama, tengah) -->
         <FrameLayout
