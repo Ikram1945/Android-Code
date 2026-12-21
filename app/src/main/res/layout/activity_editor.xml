@@ -95,7 +95,17 @@
 
         <!-- strip tab file terbuka ala ACS: TabLayout scrollable, indikator
              elastis 3dp di bawah, ikon + nama file sebaris -->
-<com.google.android.material.tabs.TabLayout
+<com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/editorProgress"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/colorSurfaceContainerLow"
+                android:indeterminate="true"
+                android:visibility="gone"
+                app:wavelength="20dp"
+                app:waveAmplitude="1dp" />
+
+            <com.google.android.material.tabs.TabLayout
             android:id="@+id/tabLayout"
             style="@style/EditorTabLayout"
             android:layout_width="match_parent"
