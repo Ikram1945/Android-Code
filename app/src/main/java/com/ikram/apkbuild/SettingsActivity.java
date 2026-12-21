@@ -38,6 +38,9 @@ public class SettingsActivity extends ThemedActivity {
         binding.rowExecFork.setOnClickListener(v -> chooseExec(AppSettings.EXEC_FORK));
         binding.rowExecInprocess.setOnClickListener(v -> chooseExec(AppSettings.EXEC_INPROCESS));
 
+        binding.switchDetailedLog.setChecked(AppSettings.detailedLog(this));
+        binding.switchDetailedLog.setOnCheckedChangeListener(
+                (v, checked) -> AppSettings.setDetailedLog(this, checked));
         refresh();
     }
 

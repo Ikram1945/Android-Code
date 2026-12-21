@@ -744,7 +744,10 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         updateBuildStatus(lastLogLine);
         if (!showingErr) {
             int len = logBuf.length();
-            if (len < logShownLen) { // buffer direset
+            if (!AppSettings.detailedLog(this)) {
+                // Mode ringkas: hanya tahap penting + waktunya.
+                binding.txtConsole.setText(briefLog());
+            } else if (len < logShownLen) { // buffer direset
                 binding.txtConsole.setText(logBuf.toString());
             } else if (len > logShownLen) {
                 binding.txtConsole.append(logBuf.subSequence(logShownLen, len));
@@ -752,6 +755,23 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             logShownLen = len;
         }
         if (consoleOpen) autoScroll();
+    }
+
+    /** Saring log jadi tahap penting saja (compile/dex/sign/install + waktu). */
+    private String briefLog() {
+        StringBuilder out = new StringBuilder();
+        for (String line : logBuf.toString().split("\n")) {
+            String l = line.toLowerCase(java.util.Locale.ROOT);
+            boolean important = l.contains("ms)") || l.contains("==")
+                    || l.contains("[fail]") || l.contains("error")
+                    || l.contains("compile") || l.contains("dex")
+                    || l.contains("sign") || l.contains("install")
+                    || l.contains("resource") || l.contains("aapt")
+                    || l.contains("kotlin") || l.contains("java")
+                    || l.contains("[status]") || l.contains("[!]");
+            if (important && !line.trim().isEmpty()) out.append(line).append('\n');
+        }
+        return out.toString();
     }
 
     private void autoScroll() {

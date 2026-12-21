@@ -12,6 +12,7 @@ public final class AppSettings {
     private static final String PREFS = "apkbuild_app";
     private static final String KEY_LOW_MEMORY = "low_memory_mode";
     private static final String KEY_COMPILER_EXEC = "compiler_exec";
+    private static final String KEY_DETAILED_LOG = "detailed_log";
 
     public static final int MEM_AUTO = 0;
     public static final int MEM_ON = 1;
@@ -57,6 +58,15 @@ public final class AppSettings {
 
     public static void setCompilerExec(Context c, int v) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_COMPILER_EXEC, v).apply();
+    }
+
+    /** Log konsol rinci (true) atau ringkas tahap penting saja (false). */
+    public static boolean detailedLog(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DETAILED_LOG, true);
+    }
+
+    public static void setDetailedLog(Context c, boolean v) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DETAILED_LOG, v).apply();
     }
 
     public static String lowMemoryLabel(Context c) {
