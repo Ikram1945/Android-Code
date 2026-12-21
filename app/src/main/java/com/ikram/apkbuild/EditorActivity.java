@@ -746,7 +746,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             int len = logBuf.length();
             if (!AppSettings.detailedLog(this)) {
                 // Mode ringkas: hanya tahap penting + waktunya.
-                binding.txtConsole.setText(briefLog());
+                String brief = briefLog();
+                if (!brief.contentEquals(binding.txtConsole.getText()))
+                    binding.txtConsole.setText(brief);
             } else if (len < logShownLen) { // buffer direset
                 binding.txtConsole.setText(logBuf.toString());
             } else if (len > logShownLen) {
@@ -762,7 +764,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         StringBuilder out = new StringBuilder();
         for (String line : logBuf.toString().split("\n")) {
             String l = line.toLowerCase(java.util.Locale.ROOT);
-            boolean important = l.contains("ms)") || l.contains("==")
+            boolean important = (l.startsWith("[time]") && !l.contains("fp-detail"))
+                    || l.startsWith("==") || l.startsWith("[stage]")
                     || l.contains("[fail]") || l.contains("[!]")
                     || l.contains("[status] toolchain")
                     || (l.contains("error") && !l.contains("0 error"));
