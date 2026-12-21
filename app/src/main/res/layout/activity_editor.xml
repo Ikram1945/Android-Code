@@ -390,7 +390,7 @@
             android:layout_weight="1"
             android:visibility="gone">
 
-            <include layout="@layout/activity_git" />
+            <include layout="@layout/layout_git_panel" />
         </FrameLayout>
 
         <!-- navigasi bawah sidebar persis ACS: bar 72dp, item 72x72

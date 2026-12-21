@@ -63,6 +63,7 @@ class GitPanel(
             act.startActivity(Intent(act, GitAccountActivity::class.java))
         }
 
+        setupRail(root)
         btnInit.setOnClickListener { doInit() }
         btnStage.setOnClickListener {
             runOp("Stage") {
@@ -101,6 +102,37 @@ class GitPanel(
                 if (url.isEmpty()) throw IllegalArgumentException("URL remote kosong")
                 GitHelper.open(proj).use { GitHelper.setRemoteOrigin(it, url) }
                 "Remote origin disimpan"
+            }
+        }
+    }
+
+    /** Rail kiri ala ACS: Changes/History/Branches/Remotes/Settings. */
+    private fun setupRail(root: View) {
+        val pages = listOf(
+            R.id.pageChanges, R.id.pageHistory, R.id.pageBranches,
+            R.id.pageRemotes, R.id.pageSettings
+        ).map { root.findViewById<View>(it) }
+        val rails = listOf(
+            R.id.railChanges, R.id.railHistory, R.id.railBranches,
+            R.id.railRemotes, R.id.railSettings
+        ).map { root.findViewById<com.google.android.material.button.MaterialButton>(it) }
+        val activeBg = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorPrimaryContainer, 0)
+        val activeFg = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorOnPrimaryContainer, 0)
+        val idleFg = com.google.android.material.color.MaterialColors.getColor(
+            act, com.google.android.material.R.attr.colorOnSurfaceVariant, 0)
+        rails.forEachIndexed { idx, btn ->
+            btn.setOnClickListener {
+                pages.forEachIndexed { i, page ->
+                    page.visibility = if (i == idx) View.VISIBLE else View.GONE
+                }
+                rails.forEachIndexed { i, b ->
+                    b.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                        if (i == idx) activeBg else 0)
+                    b.iconTint = android.content.res.ColorStateList.valueOf(
+                        if (i == idx) activeFg else idleFg)
+                }
             }
         }
     }
