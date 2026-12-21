@@ -121,6 +121,23 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         refreshFileList();
 
         binding.btnFolder.setOnClickListener(v -> openFolderBrowser());
+        binding.btnTreeSearch.setOnClickListener(v -> {
+            boolean show = binding.treeSearchBar.getVisibility() != View.VISIBLE;
+            binding.treeSearchBar.setVisibility(show ? View.VISIBLE : View.GONE);
+            if (!show) {
+                binding.treeSearchInput.setText("");
+                fileAdapter.setFilter("");
+            } else {
+                binding.treeSearchInput.requestFocus();
+            }
+        });
+        binding.treeSearchInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
+                fileAdapter.setFilter(s.toString());
+            }
+            @Override public void afterTextChanged(android.text.Editable s) {}
+        });
         binding.btnProjSettings.setOnClickListener(v -> openProjectSettings());
         binding.btnGit.setOnClickListener(v -> {
             Intent i = new Intent(this, GitActivity.class);

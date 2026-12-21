@@ -45,6 +45,7 @@ public class FileTreeAdapter extends BaseAdapter {
     private OnFileClick onFileClick;
     private OnFileLongClick onLongClick;
     private String selectedPath = null;
+    private String filter = "";
 
     public FileTreeAdapter(Context ctx, OnFileClick onFileClick) {
         this.ctx = ctx;
@@ -70,14 +71,32 @@ public class FileTreeAdapter extends BaseAdapter {
         rebuild();
     }
 
+    /** filter nama file ala pencarian ACS; kosong = tree biasa. */
+    public void setFilter(String q) {
+        filter = q == null ? "" : q.trim().toLowerCase();
+        rebuild();
+    }
+
     /** bangun ulang daftar baris dari root + set folder terbuka. */
     public void rebuild() {
         rows.clear();
         if (root != null && root.isDirectory()) {
-            int startDepth = 0;
-            for (File f : sorted(root.listFiles())) addRow(f, startDepth);
+            if (filter.isEmpty()) {
+                for (File f : sorted(root.listFiles())) addRow(f, 0);
+            } else {
+                collectMatches(root);
+            }
         }
         notifyDataSetChanged();
+    }
+
+    private void collectMatches(File dir) {
+        for (File f : sorted(dir.listFiles())) {
+            if (rows.size() >= 200) return;
+            if (f.getName().toLowerCase().contains(filter))
+                rows.add(new Row(f, 0, f.isDirectory()));
+            if (f.isDirectory()) collectMatches(f);
+        }
     }
 
     private void addRow(File f, int depth) {
