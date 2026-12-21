@@ -393,6 +393,17 @@
             <include layout="@layout/layout_git_panel" />
         </FrameLayout>
 
+        <!-- halaman Pengaturan proyek di dalam drawer -->
+        <FrameLayout
+            android:id="@+id/settingsPanel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <include layout="@layout/layout_settings_panel" />
+        </FrameLayout>
+
         <!-- navigasi bawah sidebar persis ACS: bar 72dp, item 72x72
              HANYA ikon (tanpa label, judul jadi contentDescription),
              latar colorSurfaceContainerLow, item aktif primaryContainer -->

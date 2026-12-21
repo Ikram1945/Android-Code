@@ -78,6 +78,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private CodeEditor editor;
     private TabLayout tabLayout;
     private GitPanel gitPanel;
+    private SettingsPanel settingsPanel;
     private boolean syncingTabs = false;
     private DrawerLayout drawer;
     /** daftar path relatif yang sedang terbuka, sejajar dengan tab di tabLayout. */
@@ -139,9 +140,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             }
             @Override public void afterTextChanged(android.text.Editable s) {}
         });
-        binding.btnProjSettings.setOnClickListener(v -> openProjectSettings());
-        binding.btnGit.setOnClickListener(v -> showDrawerPage(true));
-        binding.btnNavFiles.setOnClickListener(v -> showDrawerPage(false));
+        binding.btnProjSettings.setOnClickListener(v -> showDrawerPage(2));
+        binding.btnGit.setOnClickListener(v -> showDrawerPage(1));
+        binding.btnNavFiles.setOnClickListener(v -> showDrawerPage(0));
         binding.btnOverflow.setOnClickListener(this::showOverflowMenu);
         // (btnFont dihapus; ukuran font kini lewat menu Pengaturan editor & APK)
         binding.btnSave.setOnClickListener(v -> saveTab());
@@ -469,32 +470,39 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         catch (Exception e) { problem("simpan gagal " + rel + ": " + e.getMessage()); }
     }
 
-    /** Halaman drawer ala ACS: File atau Git, bar bawah tetap terlihat
-     *  dan item aktifnya berpindah highlight. */
-    private void showDrawerPage(boolean git) {
-        binding.gitPanel.setVisibility(git ? View.VISIBLE : View.GONE);
-        binding.treeHeader.setVisibility(git ? View.GONE : View.VISIBLE);
-        binding.listFiles.setVisibility(git ? View.GONE : View.VISIBLE);
-        if (git) binding.treeSearchBar.setVisibility(View.GONE);
+    /** Halaman drawer ala ACS: 0=File, 1=Git, 2=Pengaturan. Bar bawah
+     *  tetap terlihat dan item aktifnya berpindah highlight. */
+    private void showDrawerPage(int page) {
+        binding.gitPanel.setVisibility(page == 1 ? View.VISIBLE : View.GONE);
+        binding.settingsPanel.setVisibility(page == 2 ? View.VISIBLE : View.GONE);
+        binding.treeHeader.setVisibility(page == 0 ? View.VISIBLE : View.GONE);
+        binding.listFiles.setVisibility(page == 0 ? View.VISIBLE : View.GONE);
+        if (page != 0) binding.treeSearchBar.setVisibility(View.GONE);
         int activeBg = com.google.android.material.color.MaterialColors.getColor(
                 this, com.google.android.material.R.attr.colorPrimaryContainer, 0);
         int activeFg = com.google.android.material.color.MaterialColors.getColor(
                 this, com.google.android.material.R.attr.colorOnPrimaryContainer, 0);
         int idleFg = com.google.android.material.color.MaterialColors.getColor(
                 this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0);
-        binding.btnNavFiles.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(git ? 0 : activeBg));
-        binding.btnNavFiles.setIconTint(
-                android.content.res.ColorStateList.valueOf(git ? idleFg : activeFg));
-        binding.btnGit.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(git ? activeBg : 0));
-        binding.btnGit.setIconTint(
-                android.content.res.ColorStateList.valueOf(git ? activeFg : idleFg));
-        if (git) {
+        com.google.android.material.button.MaterialButton[] nav = {
+                binding.btnNavFiles, binding.btnGit, binding.btnProjSettings};
+        for (int i = 0; i < nav.length; i++) {
+            boolean active = i == page;
+            nav[i].setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(active ? activeBg : 0));
+            nav[i].setIconTint(
+                    android.content.res.ColorStateList.valueOf(active ? activeFg : idleFg));
+        }
+        if (page == 1) {
             if (gitPanel == null)
                 gitPanel = new GitPanel(this, binding.gitPanel, proj,
-                        () -> showDrawerPage(false));
+                        () -> showDrawerPage(0));
             gitPanel.refresh();
+        } else if (page == 2) {
+            if (settingsPanel == null)
+                settingsPanel = new SettingsPanel(this, binding.settingsPanel, proj,
+                        () -> showDrawerPage(0));
+            settingsPanel.refresh();
         }
     }
 
