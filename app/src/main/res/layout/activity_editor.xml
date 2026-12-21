@@ -102,8 +102,7 @@
                 android:background="?attr/colorSurfaceContainerLow"
                 android:indeterminate="true"
                 android:visibility="gone"
-                app:wavelength="20dp"
-                app:waveAmplitude="1dp" />
+ />
 
             <com.google.android.material.tabs.TabLayout
             android:id="@+id/tabLayout"
