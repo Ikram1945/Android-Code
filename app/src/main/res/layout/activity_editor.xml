@@ -352,8 +352,9 @@
             android:paddingEnd="8dp"
             android:paddingBottom="16dp" />
 
-        <!-- navigasi bawah sidebar ala ACS: bar 72dp, item 72x72 ikon di
-             atas label, latar colorSurfaceContainerLow -->
+        <!-- navigasi bawah sidebar persis ACS: bar 72dp, item 72x72
+             HANYA ikon (tanpa label, judul jadi contentDescription),
+             latar colorSurfaceContainerLow, item aktif primaryContainer -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="72dp"
@@ -364,7 +365,6 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnNavFiles"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="72dp"
                 android:layout_height="72dp"
                 android:minWidth="40dp"
@@ -374,12 +374,11 @@
                 android:insetLeft="8dp"
                 android:insetRight="8dp"
                 android:padding="4dp"
-                android:text="File"
-                android:textSize="11sp"
-                android:textAllCaps="false"
+                android:contentDescription="File Tree"
+                android:gravity="center"
                 app:backgroundTint="?attr/colorPrimaryContainer"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_folder"
+                app:icon="@drawable/ic_nav_folder"
                 app:iconGravity="textTop"
                 app:iconPadding="0dp"
                 app:iconSize="24dp"
@@ -388,7 +387,6 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnFolder"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="72dp"
                 android:layout_height="72dp"
                 android:minWidth="40dp"
@@ -398,12 +396,10 @@
                 android:insetLeft="8dp"
                 android:insetRight="8dp"
                 android:padding="4dp"
-                android:text="Folder"
-                android:textSize="11sp"
-                android:textAllCaps="false"
-                android:textColor="?attr/colorOnSurfaceVariant"
+                android:contentDescription="Folder browser"
+                android:gravity="center"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_folder"
+                app:icon="@drawable/ic_nav_folder"
                 app:iconGravity="textTop"
                 app:iconPadding="0dp"
                 app:iconSize="24dp"
@@ -412,7 +408,6 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnProjSettings"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="72dp"
                 android:layout_height="72dp"
                 android:minWidth="40dp"
@@ -422,12 +417,10 @@
                 android:insetLeft="8dp"
                 android:insetRight="8dp"
                 android:padding="4dp"
-                android:text="Pengaturan"
-                android:textSize="11sp"
-                android:textAllCaps="false"
-                android:textColor="?attr/colorOnSurfaceVariant"
+                android:contentDescription="Pengaturan proyek"
+                android:gravity="center"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_settings"
+                app:icon="@drawable/ic_nav_settings"
                 app:iconGravity="textTop"
                 app:iconPadding="0dp"
                 app:iconSize="24dp"
@@ -436,7 +429,6 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnGit"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="72dp"
                 android:layout_height="72dp"
                 android:minWidth="40dp"
@@ -446,17 +438,16 @@
                 android:insetLeft="8dp"
                 android:insetRight="8dp"
                 android:padding="4dp"
-                android:text="Git"
-                android:textSize="11sp"
-                android:textAllCaps="false"
-                android:textColor="?attr/colorOnSurfaceVariant"
+                android:contentDescription="Git"
+                android:gravity="center"
                 app:cornerRadius="12dp"
-                app:icon="@drawable/ic_git"
+                app:icon="@drawable/ic_nav_git"
                 app:iconGravity="textTop"
                 app:iconPadding="0dp"
                 app:iconSize="24dp"
                 app:iconTint="?attr/colorOnSurfaceVariant"
                 app:strokeWidth="0dp" />
+
         </LinearLayout>
     </LinearLayout>
 </androidx.drawerlayout.widget.DrawerLayout>
