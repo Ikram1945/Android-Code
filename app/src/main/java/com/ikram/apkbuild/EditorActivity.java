@@ -149,6 +149,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         binding.btnCopy.setOnClickListener(v -> copyLog());
         subscribeDirty();
         buildBtn.setOnClickListener(v -> startBuild());
+        // Build tidak bisa dimulai sebelum toolchain + pemanasan cache selesai.
+        buildBtn.setEnabled(false);
+        buildBtn.setAlpha(0.4f);
 
         showEmpty(true);
         restoreTabs();
@@ -521,10 +524,14 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private void startIndexing() {
         if (AppSettings.isLowMemory(this)) {
             appendLog("\n[index] mode hemat memori: pemanasan latar dilewati");
+            buildBtn.setEnabled(true);
+            buildBtn.setAlpha(1f);
             return;
         }
         indexing = true;
         buildBtn.setEnabled(false);
+        buildBtn.setAlpha(0.4f);
+        binding.editorProgress.setVisibility(View.VISIBLE);
         ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
         binding.txtProjName.setText(proj.getName() + "  (mengindeks...)");
         appendLog("\n[index] menyiapkan cache (ECJ/D8/sign classloader + library)...");
@@ -545,6 +552,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
                 ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_run_acs);
                 binding.txtProjName.setText(proj.getName());
                 buildBtn.setEnabled(true);
+                buildBtn.setAlpha(1f);
+                binding.editorProgress.setVisibility(View.GONE);
                 appendLog("[index] selesai " + (success ? "" : "(gagal, fallback build)") + " -> tombol Build aktif.");
             });
         });
