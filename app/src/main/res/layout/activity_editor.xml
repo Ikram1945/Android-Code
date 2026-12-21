@@ -296,6 +296,7 @@
         android:fitsSystemWindows="true">
 
         <LinearLayout
+            android:id="@+id/treeHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
@@ -379,6 +380,18 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:paddingBottom="16dp" />
+
+        <!-- halaman Git di dalam drawer ala ACS: menggantikan daftar
+             file, bar navigasi bawah tetap terlihat -->
+        <FrameLayout
+            android:id="@+id/gitPanel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:visibility="gone">
+
+            <include layout="@layout/activity_git" />
+        </FrameLayout>
 
         <!-- navigasi bawah sidebar persis ACS: bar 72dp, item 72x72
              HANYA ikon (tanpa label, judul jadi contentDescription),

@@ -1,0 +1,273 @@
+package com.ikram.apkbuild
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.view.View
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import com.ikram.apkbuild.git.GitAccount
+import com.ikram.apkbuild.git.GitHelper
+import java.io.File
+import kotlin.concurrent.thread
+
+/**
+ * Halaman Git di dalam drawer editor, seperti sidebar Git ACS: menekan
+ * ikon Git di bar bawah mengganti daftar file dengan panel ini, bar
+ * navigasinya tetap terlihat. Isi dan operasinya sama dengan
+ * GitActivity (yang tetap ada untuk dibuka dari tempat lain).
+ */
+class GitPanel(
+    private val act: Activity,
+    root: View,
+    private val proj: File,
+    onBackToFiles: Runnable
+) {
+    private var account: GitAccount
+
+    private val layoutNoRepo: View = root.findViewById(R.id.layoutNoRepo)
+    private val layoutRepo: View = root.findViewById(R.id.layoutRepo)
+    private val edtRemoteInit: EditText = root.findViewById(R.id.edtRemoteInit)
+    private val edtCommit: EditText = root.findViewById(R.id.edtCommit)
+    private val edtRemote: EditText = root.findViewById(R.id.edtRemote)
+    private val txtBranch: TextView = root.findViewById(R.id.txtBranch)
+    private val txtRemote: TextView = root.findViewById(R.id.txtRemote)
+    private val txtStaged: TextView = root.findViewById(R.id.txtStaged)
+    private val txtUnstaged: TextView = root.findViewById(R.id.txtUnstaged)
+    private val txtUntracked: TextView = root.findViewById(R.id.txtUntracked)
+    private val txtLog: TextView = root.findViewById(R.id.txtLog)
+    private val chkPushAfter: CheckBox = root.findViewById(R.id.chkPushAfter)
+    private val btnInit: Button = root.findViewById(R.id.btnInit)
+    private val btnStage: Button = root.findViewById(R.id.btnStage)
+    private val btnCommit: Button = root.findViewById(R.id.btnCommit)
+    private val btnFetch: Button = root.findViewById(R.id.btnFetch)
+    private val btnPull: Button = root.findViewById(R.id.btnPull)
+    private val btnPush: Button = root.findViewById(R.id.btnPush)
+    private val btnSaveRemote: Button = root.findViewById(R.id.btnSaveRemote)
+    private val btnSync: Button = root.findViewById(R.id.btnSync)
+    private val btnHistory: Button = root.findViewById(R.id.btnHistory)
+
+    private var busy = false
+    private var lastResult = ""
+
+    init {
+        GitHelper.installEnvironment(act)
+        account = GitAccount.load(act)
+
+        root.findViewById<TextView>(R.id.txtProject).text = proj.name
+        root.findViewById<View>(R.id.btnBack).setOnClickListener { onBackToFiles.run() }
+        root.findViewById<View>(R.id.btnAccount).setOnClickListener {
+            act.startActivity(Intent(act, GitAccountActivity::class.java))
+        }
+
+        btnInit.setOnClickListener { doInit() }
+        btnStage.setOnClickListener {
+            runOp("Stage") {
+                GitHelper.open(proj).use { GitHelper.stageAll(it) }
+                "Semua perubahan di-stage"
+            }
+        }
+        btnCommit.setOnClickListener { doCommit() }
+        btnPush.setOnClickListener {
+            runOp("Push") {
+                GitHelper.open(proj).use {
+                    val out = GitHelper.push(it, account, null)
+                    if (out.isEmpty()) "Push selesai" else "Push selesai\n$out"
+                }
+            }
+        }
+        btnFetch.setOnClickListener {
+            runOp("Fetch") {
+                GitHelper.open(proj).use { GitHelper.fetch(it, account, null) }
+            }
+        }
+        btnPull.setOnClickListener {
+            runOp("Pull") {
+                GitHelper.open(proj).use { GitHelper.pull(it, account, null) }
+            }
+        }
+        btnSync.setOnClickListener { confirmSync() }
+        btnHistory.setOnClickListener {
+            val i = Intent(act, GitHistoryActivity::class.java)
+            i.putExtra("path", proj.absolutePath)
+            act.startActivity(i)
+        }
+        btnSaveRemote.setOnClickListener {
+            runOp("Remote") {
+                val url = edtRemote.text.toString().trim()
+                if (url.isEmpty()) throw IllegalArgumentException("URL remote kosong")
+                GitHelper.open(proj).use { GitHelper.setRemoteOrigin(it, url) }
+                "Remote origin disimpan"
+            }
+        }
+    }
+
+    /** Panggil tiap panel ditampilkan: akun bisa berubah, status segar. */
+    fun refresh() {
+        account = GitAccount.load(act)
+        if (!GitHelper.isRepo(proj)) {
+            layoutNoRepo.visibility = View.VISIBLE
+            layoutRepo.visibility = View.GONE
+            return
+        }
+        layoutNoRepo.visibility = View.GONE
+        layoutRepo.visibility = View.VISIBLE
+        setBusy(true, "Memuat status…")
+        thread {
+            try {
+                GitHelper.open(proj).use { git ->
+                    val st = GitHelper.status(git)
+                    val remote = GitHelper.remoteUrl(git)
+                    val unborn = GitHelper.isUnborn(git)
+                    act.runOnUiThread {
+                        setBusy(false, null)
+                        txtLog.text = lastResult
+                        btnSync.visibility =
+                            if (unborn && !remote.isNullOrEmpty()) View.VISIBLE else View.GONE
+                        var sync = ""
+                        if (st.ahead > 0) sync += "  ↑${st.ahead}"
+                        if (st.behind > 0) sync += "  ↓${st.behind}"
+                        txtBranch.text = "Branch: ${st.branch}$sync"
+                        txtRemote.text = if (remote.isNullOrEmpty())
+                            "Belum ada remote origin" else "origin: $remote"
+                        if (!remote.isNullOrEmpty() && edtRemote.text.toString().isEmpty()) {
+                            edtRemote.setText(remote)
+                        }
+                        txtStaged.text = formatList(st.staged, st.conflicts)
+                        txtUnstaged.text = formatList(st.unstaged, null)
+                        txtUntracked.text = formatList(st.untracked, null)
+                        btnCommit.text =
+                            if (st.staged.isEmpty()) "Commit" else "Commit (${st.staged.size})"
+                    }
+                }
+            } catch (e: Exception) {
+                act.runOnUiThread {
+                    setBusy(false, "Gagal membaca status: ${GitHelper.friendlyError(e)}")
+                }
+            }
+        }
+    }
+
+    private fun formatList(items: List<String>, extraConflicts: List<String>?): String {
+        val sb = StringBuilder()
+        extraConflicts?.forEach { sb.append("! ").append(it).append('\n') }
+        items.forEach { sb.append("• ").append(it).append('\n') }
+        val out = sb.toString().trim()
+        return if (out.isEmpty()) "Tidak ada" else out
+    }
+
+    private fun runOp(label: String, op: () -> String) {
+        if (busy) return
+        setBusy(true, "$label berjalan…")
+        thread {
+            try {
+                val result = op()
+                act.runOnUiThread {
+                    lastResult = result
+                    setBusy(false, result)
+                    refresh()
+                }
+            } catch (e: Exception) {
+                act.runOnUiThread {
+                    setBusy(false, "$label gagal: ${GitHelper.friendlyError(e)}")
+                }
+            }
+        }
+    }
+
+    private fun doInit() {
+        if (busy) return
+        setBusy(true, "Membuat repo…")
+        thread {
+            try {
+                val git = GitHelper.init(proj)
+                val url = edtRemoteInit.text.toString().trim()
+                if (url.isNotEmpty()) GitHelper.setRemoteOrigin(git, url)
+                git.close()
+                act.runOnUiThread {
+                    lastResult = "Repo Git dibuat"
+                    setBusy(false, lastResult)
+                    refresh()
+                }
+            } catch (e: Exception) {
+                act.runOnUiThread {
+                    setBusy(false, "Init gagal: ${GitHelper.friendlyError(e)}")
+                }
+            }
+        }
+    }
+
+    private fun confirmSync() {
+        AlertDialog.Builder(act)
+            .setTitle("Sinkronkan dengan remote?")
+            .setMessage(
+                "Repo di HP ini belum punya riwayat commit, jadi semua file " +
+                    "terlihat baru. Sinkronisasi akan mengambil riwayat dari GitHub " +
+                    "dan menyamakan proyek ini dengannya.\n\n" +
+                    "File yang isinya beda dari versi GitHub akan DIGANTI versi " +
+                    "GitHub. File yang hanya ada di HP ini (belum ada di GitHub) " +
+                    "tidak disentuh."
+            )
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Sinkronkan") { _, _ ->
+                runOp("Sinkron") {
+                    GitHelper.open(proj).use { git ->
+                        if (!GitHelper.isUnborn(git)) {
+                            throw IllegalStateException(
+                                "Repo ini sudah punya commit lokal — sinkronisasi " +
+                                    "otomatis tidak aman, batalkan"
+                            )
+                        }
+                        GitHelper.syncToRemote(git, account, null)
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun doCommit() {
+        val msg = edtCommit.text.toString().trim()
+        if (msg.isEmpty()) {
+            Toast.makeText(act, "Isi pesan commit dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val pushAfter = chkPushAfter.isChecked
+        runOp("Commit") {
+            val out: String
+            GitHelper.open(proj).use { git ->
+                val st = GitHelper.status(git)
+                if (st.staged.isEmpty()) {
+                    throw IllegalStateException(
+                        "Belum ada yang di-stage — tekan 'Stage Semua Perubahan' dulu"
+                    )
+                }
+                GitHelper.commit(git, msg, account)
+                var o = "Commit dibuat: $msg"
+                if (pushAfter) {
+                    val pushed = GitHelper.push(git, account, null)
+                    o += "\n" + if (pushed.isEmpty()) "Push selesai" else pushed
+                }
+                out = o
+            }
+            act.runOnUiThread { edtCommit.setText("") }
+            out
+        }
+    }
+
+    private fun setBusy(value: Boolean, logText: String?) {
+        busy = value
+        btnInit.isEnabled = !value
+        btnStage.isEnabled = !value
+        btnCommit.isEnabled = !value
+        btnFetch.isEnabled = !value
+        btnSync.isEnabled = !value
+        btnHistory.isEnabled = !value
+        btnPull.isEnabled = !value
+        btnPush.isEnabled = !value
+        btnSaveRemote.isEnabled = !value
+        if (logText != null) txtLog.text = logText
+    }
+}
