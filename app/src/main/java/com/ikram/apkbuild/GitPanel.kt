@@ -64,6 +64,7 @@ class GitPanel(
         }
 
         setupRail(root)
+        root.findViewById<View>(R.id.btnRefresh).setOnClickListener { refresh() }
         btnInit.setOnClickListener { doInit() }
         btnStage.setOnClickListener {
             runOp("Stage") {
@@ -174,6 +175,7 @@ class GitPanel(
                         txtUntracked.text = formatList(st.untracked, null)
                         btnCommit.text =
                             if (st.staged.isEmpty()) "Commit" else "Commit (${st.staged.size})"
+                        buildChangeCards(st)
                     }
                 }
             } catch (e: Exception) {
@@ -182,6 +184,109 @@ class GitPanel(
                 }
             }
         }
+    }
+
+    /** Kartu per file ala item_file_change.xml ACS: badge M/A/D,
+     *  nama file, tombol Stage/Unstage/Discard. */
+    private fun buildChangeCards(st: GitHelper.StatusInfo) {
+        val container = act.findViewById<android.widget.LinearLayout>(R.id.changesContainer)
+            ?: return
+        container.removeAllViews()
+        val dp = act.resources.displayMetrics.density
+        fun card(path: String, badge: String, badgeBg: Int, staged: Boolean) {
+            val cv = com.google.android.material.card.MaterialCardView(act)
+            cv.radius = 12 * dp
+            cv.cardElevation = 0f
+            val lp = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            lp.topMargin = (6 * dp).toInt(); lp.bottomMargin = (6 * dp).toInt()
+            cv.layoutParams = lp
+            val col = android.widget.LinearLayout(act)
+            col.orientation = android.widget.LinearLayout.VERTICAL
+            col.setPadding((16*dp).toInt(), (16*dp).toInt(), (16*dp).toInt(), (16*dp).toInt())
+            val row = android.widget.LinearLayout(act)
+            row.orientation = android.widget.LinearLayout.HORIZONTAL
+            row.gravity = android.view.Gravity.CENTER_VERTICAL
+            val badgeView = TextView(act)
+            badgeView.text = badge
+            badgeView.gravity = android.view.Gravity.CENTER
+            badgeView.setTextColor(android.graphics.Color.WHITE)
+            badgeView.setTypeface(null, android.graphics.Typeface.BOLD)
+            badgeView.textSize = 14f
+            badgeView.setBackgroundResource(badgeBg)
+            badgeView.layoutParams = android.widget.LinearLayout.LayoutParams(
+                (32*dp).toInt(), (32*dp).toInt())
+            val name = TextView(act)
+            name.text = path.substringAfterLast('/')
+            name.textSize = 16f
+            name.setTypeface(null, android.graphics.Typeface.BOLD)
+            name.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            name.setSingleLine(true)
+            val nameLp = android.widget.LinearLayout.LayoutParams(
+                0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            nameLp.marginStart = (12*dp).toInt()
+            name.layoutParams = nameLp
+            row.addView(badgeView); row.addView(name)
+            col.addView(row)
+            val full = TextView(act)
+            full.text = path
+            full.textSize = 12f
+            full.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                act, com.google.android.material.R.attr.colorOnSurfaceVariant, 0))
+            val fullLp = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            fullLp.topMargin = (4*dp).toInt()
+            full.layoutParams = fullLp
+            col.addView(full)
+            val btns = android.widget.LinearLayout(act)
+            btns.orientation = android.widget.LinearLayout.VERTICAL
+            val btnsLp = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+            btnsLp.topMargin = (12*dp).toInt()
+            btns.layoutParams = btnsLp
+            fun btn(label: String, tonal: Boolean, action: () -> Unit) {
+                val b = com.google.android.material.button.MaterialButton(
+                    act, null,
+                    if (tonal) com.google.android.material.R.attr.materialButtonTonalStyle
+                    else com.google.android.material.R.attr.materialButtonOutlinedStyle)
+                b.text = label
+                b.textSize = 12f
+                b.setOnClickListener { runOp(label, action) }
+                val blp = android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+                blp.setMargins((4*dp).toInt(), (4*dp).toInt(), (4*dp).toInt(), (4*dp).toInt())
+                b.layoutParams = blp
+                btns.addView(b)
+            }
+            if (staged) {
+                btn("Unstage", false) {
+                    GitHelper.open(proj).use { GitHelper.unstageFile(it, path) }
+                    "Unstage: $path"
+                }
+            } else {
+                btn("Stage", true) {
+                    GitHelper.open(proj).use { GitHelper.stageFile(it, path) }
+                    "Stage: $path"
+                }
+                btn("Discard", false) {
+                    GitHelper.open(proj).use { GitHelper.discardFile(it, path) }
+                    "Discard: $path"
+                }
+            }
+            col.addView(btns)
+            cv.addView(col)
+            container.addView(cv)
+        }
+        st.staged.forEach { card(it, "A", R.drawable.badge_added, true) }
+        st.unstaged.forEach { card(it, "M", R.drawable.badge_modified, false) }
+        st.untracked.forEach { card(it, "A", R.drawable.badge_added, false) }
+        st.conflicts.forEach { card(it, "!", R.drawable.badge_deleted, false) }
+        act.findViewById<View>(R.id.txtNoChanges)?.visibility =
+            if (st.isClean()) View.VISIBLE else View.GONE
     }
 
     private fun formatList(items: List<String>, extraConflicts: List<String>?): String {

@@ -258,6 +258,27 @@ public class GitHelper {
         git.add().setUpdate(true).addFilepattern(".").call();
     }
 
+    /** Stage satu file (termasuk penghapusan). */
+    public static void stageFile(Git git, String path) throws Exception {
+        git.add().addFilepattern(path).call();
+        git.add().setUpdate(true).addFilepattern(path).call();
+    }
+
+    /** Keluarkan satu file dari index, isi file tidak berubah. */
+    public static void unstageFile(Git git, String path) throws Exception {
+        git.reset().addPath(path).call();
+    }
+
+    /** Buang perubahan satu file: kembali ke versi HEAD; file baru dihapus. */
+    public static void discardFile(Git git, String path) throws Exception {
+        File f = new File(git.getRepository().getWorkTree(), path);
+        try {
+            git.checkout().addPath(path).call();
+        } catch (Exception e) {
+            if (f.exists()) f.delete();
+        }
+    }
+
     public static void commit(Git git, String message, GitAccount account) throws GitAPIException {
         String name = account != null && !account.name.trim().isEmpty()
                 ? account.name.trim() : "ApkBuild";

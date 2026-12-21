@@ -123,7 +123,34 @@
                     <TextView android:id="@+id/txtRemote" android:layout_marginTop="2dp"
                         android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnSync" style="@style/Widget.Material3.Button.TonalButton" android:layout_marginTop="10dp"
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="match_parent" android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        app:cardElevation="0dp" app:cardCornerRadius="12dp"
+                        app:cardBackgroundColor="?attr/colorSurfaceContainerLow">
+                        <LinearLayout android:orientation="vertical" android:padding="8dp"
+                            android:layout_width="match_parent" android:layout_height="wrap_content">
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnStage" style="@style/Widget.Material3.Button.TonalButton"
+                                android:layout_margin="4dp" android:text="Stage All"
+                                app:icon="@drawable/ic_add"
+                                android:layout_width="match_parent" android:layout_height="wrap_content" />
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnRefresh" style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_margin="4dp" android:text="Refresh"
+                                app:icon="@drawable/ic_sync"
+                                android:layout_width="match_parent" android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                    <LinearLayout android:id="@+id/changesContainer" android:orientation="vertical"
+                        android:layout_marginTop="8dp"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <TextView android:id="@+id/txtNoChanges" android:gravity="center"
+                        android:layout_marginTop="24dp" android:textSize="16sp"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:text="Tidak ada perubahan" android:visibility="gone"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <Button android:id="@+id/btnSync" android:layout_marginTop="10dp"
                         android:text="Sinkronkan dengan Remote" android:visibility="gone"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
                     <LinearLayout android:orientation="horizontal" android:layout_marginTop="10dp"
@@ -140,30 +167,6 @@
                             android:layout_width="0dp" android:layout_weight="1"
                             android:layout_height="wrap_content" />
                     </LinearLayout>
-                    <TextView android:layout_marginTop="18dp" android:text="Siap commit (sudah di-stage)"
-                        android:textSize="14sp" android:textStyle="bold"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    <TextView android:id="@+id/txtStaged" android:layout_marginTop="4dp"
-                        android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" />
-                    <TextView android:layout_marginTop="14dp" android:text="Diubah tapi belum di-stage"
-                        android:textSize="14sp" android:textStyle="bold"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    <TextView android:id="@+id/txtUnstaged" android:layout_marginTop="4dp"
-                        android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" />
-                    <TextView android:layout_marginTop="14dp" android:text="Belum terlacak (file baru)"
-                        android:textSize="14sp" android:textStyle="bold"
-                        android:textColor="?attr/colorOnSurface"
-                        android:layout_width="wrap_content" android:layout_height="wrap_content" />
-                    <TextView android:id="@+id/txtUntracked" android:layout_marginTop="4dp"
-                        android:textSize="13sp" android:textColor="?attr/colorOnSurfaceVariant"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/btnStage" style="@style/Widget.Material3.Button.TonalButton" android:layout_marginTop="16dp"
-                        android:text="Stage Semua Perubahan"
-                        android:layout_width="match_parent" android:layout_height="wrap_content" />
                     <EditText android:id="@+id/edtCommit" android:layout_marginTop="10dp"
                         android:hint="Pesan commit" android:maxLines="2" android:textSize="14sp"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
@@ -173,6 +176,12 @@
                     <com.google.android.material.button.MaterialButton android:id="@+id/btnCommit" style="@style/Widget.Material3.Button"
                         android:layout_marginTop="6dp" android:text="Commit"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <TextView android:id="@+id/txtStaged" android:visibility="gone"
+                        android:layout_width="1dp" android:layout_height="1dp" />
+                    <TextView android:id="@+id/txtUnstaged" android:visibility="gone"
+                        android:layout_width="1dp" android:layout_height="1dp" />
+                    <TextView android:id="@+id/txtUntracked" android:visibility="gone"
+                        android:layout_width="1dp" android:layout_height="1dp" />
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/pageHistory" android:orientation="vertical"
