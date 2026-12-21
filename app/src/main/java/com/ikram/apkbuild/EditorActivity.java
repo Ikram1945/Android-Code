@@ -628,12 +628,22 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     private void showOverflowMenu(View anchor) {
         android.widget.PopupMenu popup = new android.widget.PopupMenu(this, anchor);
         android.view.Menu menu = popup.getMenu();
-        menu.add(0, 1, 0, "Pengaturan editor & APK").setIcon(R.drawable.ic_settings);
+        int iconTint = com.google.android.material.color.MaterialColors.getColor(
+                this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0);
+        menu.add(0, 1, 0, "Pengaturan editor & APK").setIcon(R.drawable.ic_nav_settings);
         menu.add(0, 2, 1, "Snippet & generate kode").setIcon(R.drawable.ic_text);
         menu.add(0, 3, 2, "Library").setIcon(R.drawable.ic_library);
         menu.add(0, 4, 3, consoleOpen ? "Tutup log" : "Buka log")
                 .setIcon(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
         menu.add(0, 5, 4, "Kembali ke beranda").setIcon(R.drawable.ic_arrow_back);
+        for (int i = 0; i < menu.size(); i++) {
+            android.graphics.drawable.Drawable icon = menu.getItem(i).getIcon();
+            if (icon != null) {
+                icon = icon.mutate();
+                icon.setTint(iconTint);
+                menu.getItem(i).setIcon(icon);
+            }
+        }
         try {
             java.lang.reflect.Method m = menu.getClass().getDeclaredMethod(
                     "setOptionalIconsVisible", boolean.class);
