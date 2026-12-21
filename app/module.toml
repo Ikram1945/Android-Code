@@ -12,7 +12,7 @@ java = ["src/main/java"]
 res = ["src/main/res"]
 
 [dependencies]
-implementation = ["androidx.appcompat:appcompat:1.7.0", "com.google.android.material:material:1.12.0", "androidx.annotation:annotation:1.9.1", "org.ow2.asm:asm:9.7", "org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0", "io.github.rosemoe:editor:0.24.6", "io.github.rosemoe:language-java:0.24.6", "io.github.rosemoe:language-textmate:0.24.6", "androidx.databinding:viewbinding:8.7.3", "kotlin-stdlib", "org.eclipse.jgit:org.eclipse.jgit:6.10.1.202505221210-r"]
+implementation = ["androidx.appcompat:appcompat:1.7.0", "com.google.android.material:material:1.13.0", "androidx.annotation:annotation:1.9.1", "org.ow2.asm:asm:9.7", "org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.0", "io.github.rosemoe:editor:0.24.6", "io.github.rosemoe:language-java:0.24.6", "io.github.rosemoe:language-textmate:0.24.6", "androidx.databinding:viewbinding:8.7.3", "kotlin-stdlib", "org.eclipse.jgit:org.eclipse.jgit:6.10.1.202505221210-r"]
 
 [android]
 namespace = "com.ikram.apkbuild"
