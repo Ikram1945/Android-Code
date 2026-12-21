@@ -681,6 +681,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     /** Tampilkan/sembunyikan progress bar build. */
     private void setBuildProgress(boolean on) {
         binding.buildProgress.setVisibility(on ? View.VISIBLE : View.GONE);
+        binding.editorProgress.setVisibility(on ? View.VISIBLE : View.GONE);
         ((android.widget.ImageButton) buildBtn).setImageResource(on ? R.drawable.ic_build_spinner : R.drawable.ic_run_acs);
         buildBtn.setEnabled(!on);
         buildBtn.clearAnimation();
