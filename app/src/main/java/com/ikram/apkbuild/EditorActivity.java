@@ -568,7 +568,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             binding.tabProblem.setBackgroundColor(0x00000000);
             binding.tabLog.setTextColor(getColor(com.ikram.apkbuild.R.color.primary));
             binding.tabLog.setBackgroundColor(activeBg);
-            binding.txtConsole.setText(logBuf.toString());
+            binding.txtConsole.setText(
+                    AppSettings.detailedLog(this) ? logBuf.toString() : briefLog());
             logShownLen = logBuf.length();
         }
         autoScroll();
