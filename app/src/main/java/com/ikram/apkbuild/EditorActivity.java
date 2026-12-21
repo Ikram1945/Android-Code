@@ -517,6 +517,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             binding.tabLog.setTextColor(getColor(com.ikram.apkbuild.R.color.primary));
             binding.tabLog.setBackgroundColor(activeBg);
             binding.txtConsole.setText(logBuf.toString());
+            logShownLen = logBuf.length();
         }
         autoScroll();
     }
@@ -561,6 +562,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             errorCount = 0;
             binding.tabProblem.setText("PROBLEM");
             binding.txtConsole.setText("");
+            logShownLen = 0;
             binding.txtBuildStatus.setText("Log build");
         });
     }
@@ -636,32 +638,60 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         // Tulis ke KEDUA buffer: sebelumnya hanya errBuf, jadi tab log (logBuf) berhenti mendadak
         // tanpa pesan - urutan kejadian hilang dan penyebab error tak terlihat di console.
         logBuf.append("[!] ").append(msg).append(0x0A);
-        final boolean flushLog = !showingErr;
         errorCount++;
         errBuf.append("[!] ").append(msg).append('\n');
+        lastLogLine = msg;
         runOnUiThread(() -> {
-            updateBuildStatus(msg);
-            if (flushLog) binding.txtConsole.setText(logBuf.toString());
             binding.tabProblem.setText("PROBLEM (" + errorCount + ")");
             if (showingErr) binding.txtConsole.setText(errBuf.toString());
-            autoScroll();
         });
+        scheduleLogUi();
     }
 
-    private long lastLogUi = 0L;
+    // ---- log UI: dibatch, jangan setText seluruh buffer tiap baris ----
+    // Dulu tiap baris log build langsung runOnUiThread + setText(logBuf)
+    // utuh + fullScroll: TextView me-layout ulang seluruh log yang makin
+    // panjang, dan di tahap akhir (dex/sign, baris log rapat + CPU sibuk)
+    // itu terasa sebagai lag sebentar saat scroll editor. Sekarang update
+    // UI digabung maksimal tiap 250ms dan hanya menambah teks baru.
+    private final android.os.Handler logHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean logUiPending = false;
+    private int logShownLen = 0;
+    private String lastLogLine = "";
 
     private void appendLog(final String s) {
         logBuf.append(s).append('\n');
-        final boolean throttle = indexing && (System.currentTimeMillis() - lastLogUi) < 400L;
-        lastLogUi = System.currentTimeMillis();
-        if (throttle) return; // saat indexing, jangan spam UI: buffer tetap penuh, UI refresh tiap 400ms
-        runOnUiThread(() -> {
-            if (binding == null) return;
-            updateBuildStatus(s);
-            if (!showingErr) binding.txtConsole.setText(logBuf.toString());
-            autoScroll();
-        });
+        if (!s.trim().isEmpty()) lastLogLine = s;
+        scheduleLogUi();
     }
+
+    private void scheduleLogUi() {
+        synchronized (logHandler) {
+            if (logUiPending) return;
+            logUiPending = true;
+        }
+        logHandler.postDelayed(() -> {
+            synchronized (logHandler) { logUiPending = false; }
+            flushLogUi();
+        }, 250L);
+    }
+
+    private void flushLogUi() {
+        if (binding == null) return;
+        updateBuildStatus(lastLogLine);
+        if (!showingErr) {
+            int len = logBuf.length();
+            if (len < logShownLen) { // buffer direset
+                binding.txtConsole.setText(logBuf.toString());
+            } else if (len > logShownLen) {
+                binding.txtConsole.append(logBuf.subSequence(logShownLen, len));
+            }
+            logShownLen = len;
+        }
+        if (consoleOpen) autoScroll();
+    }
+
     private void autoScroll() {
         binding.scrollConsole.post(() -> binding.scrollConsole.fullScroll(View.FOCUS_DOWN));
     }
@@ -1009,7 +1039,9 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             consoleBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
         appendLog("\n============= BUILD " + proj.getName() + " =============");
         appendLog("[mulai] " + java.text.SimpleDateFormat.getDateTimeInstance().format(new java.util.Date()));
-        new Thread(() -> {
+        Thread buildThread = new Thread(() -> {
+            android.os.Process.setThreadPriority(
+                    android.os.Process.THREAD_PRIORITY_BACKGROUND);
             try {
                 BuildPipeline pl = new BuildPipeline(this, tc, this);
                 lastPipeline = pl;
@@ -1025,9 +1057,15 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             } catch (Exception ex) {
                 problem("build exception: " + ex);
             } finally {
-                runOnUiThread(() -> { setBuildProgress(false); selectTab(errorCount > 0); });
+                runOnUiThread(() -> {
+                    flushLogUi();
+                    setBuildProgress(false);
+                    selectTab(errorCount > 0);
+                });
             }
-        }).start();
+        });
+        buildThread.setPriority(Thread.MIN_PRIORITY + 2);
+        buildThread.start();
     }
 
     /**
