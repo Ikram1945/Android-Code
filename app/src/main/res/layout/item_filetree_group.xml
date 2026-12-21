@@ -17,6 +17,7 @@
         <ImageView android:id="@+id/treeChevron"
             android:layout_width="20dp" android:layout_height="20dp"
             android:src="@drawable/ic_chevron_right"
+            android:tint="?attr/colorOnSurfaceVariant"
             android:layout_gravity="center" />
 
         <ProgressBar android:id="@+id/treeLoading"
@@ -30,7 +31,7 @@
         android:layout_width="24dp" android:layout_height="24dp"
         android:layout_marginEnd="8dp"
         android:src="@drawable/ic_folder"
-        android:tint="?attr/colorPrimary" />
+        android:tint="?attr/colorOnSurfaceVariant" />
 
     <TextView android:id="@+id/treeName"
         android:layout_width="wrap_content" android:layout_height="wrap_content"

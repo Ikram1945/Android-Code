@@ -3,22 +3,33 @@ package com.ikram.apkbuild;
 import java.util.HashMap;
 import java.util.Map;
 
-/** Ikon drawer per ekstensi (mirip FileIconManager ACS). */
+/**
+ * Ikon file tree + tab, pemetaan persis FileExtension ACS
+ * (706412584/android-acs): ikon bahasa ic_language_*, bukan ic_file_*
+ * yang di ACS hanya dipakai file browser.
+ */
 public final class FileIconManager {
     private static final Map<String, Integer> MAP = new HashMap<>();
     static {
-        put("java", R.drawable.ic_file_java);
-        put("kt", R.drawable.ic_file_kotlin);
-        put("kts", R.drawable.ic_file_kts);
-        put("xml", R.drawable.ic_file_xml);
-        put("json", R.drawable.ic_file_json);
+        put("java", R.drawable.ic_language_java);
+        put("jar", R.drawable.ic_language_java);
+        put("kt", R.drawable.ic_language_kotlin);
+        put("kts", R.drawable.ic_language_kts);
+        put("xml", R.drawable.ic_language_xml);
+        put("gradle", R.drawable.ic_gradle);
+        put("json", R.drawable.ic_language_json);
+        put("properties", R.drawable.ic_language_properties);
+        put("apk", R.drawable.ic_file_apk);
+        put("txt", R.drawable.ic_file_txt);
+        put("log", R.drawable.ic_file_txt);
+        put("cpp", R.drawable.ic_language_cpp);
+        put("h", R.drawable.ic_language_cpp);
+        put("bat", R.drawable.ic_terminal);
+        // ekstensi lain yang sudah punya ikon sendiri tetap dipertahankan
         put("md", R.drawable.ic_file_markdown);
-        put("gradle", R.drawable.ic_file_gradle);
-        put("properties", R.drawable.ic_file_properties);
-        put("prop", R.drawable.ic_file_properties);
+        put("prop", R.drawable.ic_language_properties);
         put("py", R.drawable.ic_file_python);
         put("c", R.drawable.ic_file_c);
-        put("cpp", R.drawable.ic_file_cpp);
         put("svg", R.drawable.ic_file_svg);
         put("png", R.drawable.ic_file_image);
         put("jpg", R.drawable.ic_file_image);
@@ -30,7 +41,6 @@ public final class FileIconManager {
         put("mp3", R.drawable.ic_file_audio);
         put("wav", R.drawable.ic_file_audio);
         put("zip", R.drawable.ic_file_archive);
-        put("apk", R.drawable.ic_file_apk);
         put("aab", R.drawable.ic_file_apk);
         put("dex", R.drawable.ic_file_dex);
     }
@@ -38,11 +48,12 @@ public final class FileIconManager {
 
     private FileIconManager() {}
 
-    /** Ikon untuk nama file; fallback ic_file_default. */
+    /** Ikon untuk nama file; gradlew terminal, sisanya ic_file_unknown. */
     public static int forFile(String name) {
+        if ("gradlew".equals(name)) return R.drawable.ic_terminal;
         int i = name.lastIndexOf('.');
-        if (i < 0 || i == name.length() - 1) return R.drawable.ic_file_default;
+        if (i < 0 || i == name.length() - 1) return R.drawable.ic_file_unknown;
         Integer r = MAP.get(name.substring(i + 1).toLowerCase());
-        return r != null ? r : R.drawable.ic_file_default;
+        return r != null ? r : R.drawable.ic_file_unknown;
     }
 }
