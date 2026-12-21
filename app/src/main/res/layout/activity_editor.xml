@@ -95,19 +95,13 @@
 
         <!-- strip tab file terbuka ala ACS: TabLayout scrollable, indikator
              elastis 3dp di bawah, ikon + nama file sebaris -->
-        <com.google.android.material.tabs.TabLayout
+<com.google.android.material.tabs.TabLayout
             android:id="@+id/tabLayout"
+            style="@style/EditorTabLayout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/colorSurface"
-            app:tabGravity="start"
-            app:tabIndicatorAnimationMode="elastic"
-            app:tabIndicatorFullWidth="false"
-            app:tabIndicatorGravity="bottom"
-            app:tabIndicatorHeight="3dp"
-            app:tabInlineLabel="true"
-            app:tabMaxWidth="0px"
-            app:tabMode="scrollable" />
+            app:tabGravity="start" />
 
         <!-- editor sora (isi utama, tengah) -->
         <FrameLayout

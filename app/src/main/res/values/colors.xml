@@ -1,25 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Sunny Glow palette (dari tema AndroidIDE/ACS) -->
-    <color name="primary">#6F5A4A</color>
-    <color name="primary_container">#F9DDC9</color>
+    <!-- Sunny Glow palette persis fork 706412584/android-acs theme_sunny_glow.xml -->
+    <color name="primary">#E0773A</color>
+    <color name="primary_container">#F6D8C2</color>
     <color name="on_primary">#FFFFFF</color>
-    <color name="on_primary_container">#27190C</color>
+    <color name="on_primary_container">#4A2208</color>
     <color name="secondary">#6A5C51</color>
     <color name="secondary_container">#F3DFD1</color>
     <color name="on_secondary_container">#231A11</color>
     <color name="tertiary">#735943</color>
     <color name="tertiary_container">#FFDCC1</color>
     <color name="error">#B3261E</color>
-    <color name="background">#FFFBFF</color>
+    <color name="background">#F7F1E8</color>
     <color name="on_background">#1E1B19</color>
-    <color name="surface">#FFFBFF</color>
+    <color name="surface">#F7F1E8</color>
     <color name="surface_variant">#E8E1DD</color>
     <color name="on_surface">#1E1B19</color>
     <color name="on_surface_variant">#4A4644</color>
     <color name="outline">#7A7572</color>
-    <color name="surface_container_low">#F7EFEA</color>
-    <color name="surface_container">#F2E9E4</color>
+    <color name="surface_container_low">#F2EBE1</color>
+    <color name="surface_container">#ECE5DA</color>
+    <color name="surface_container_lowest">#FFFFFAF3</color>
+    <color name="surface_container_high">#E6DFD4</color>
+    <color name="surface_container_highest">#E0D8CC</color>
+    <color name="surface_dim">#E2D9CC</color>
+    <color name="outline_variant">#D2C8BB</color>
     <!-- dark -->
     <color name="primary_dark">#DCC2AE</color>
     <color name="primary_container_dark">#564334</color>
@@ -34,8 +39,14 @@
     <color name="surface_variant_dark">#4A4644</color>
     <color name="on_surface_dark">#E8E1DD</color>
     <color name="on_surface_variant_dark">#CCC5C2</color>
-    <color name="surface_container_low_dark">#262220</color>
-    <color name="surface_container_dark">#2B2725</color>
+    <color name="surface_container_low_dark">#292624</color>
+    <color name="surface_container_dark">#34302E</color>
+    <color name="surface_container_lowest_dark">#1E1B19</color>
+    <color name="surface_container_high_dark">#3F3B39</color>
+    <color name="surface_container_highest_dark">#4A4644</color>
+    <color name="surface_dim_dark">#151312</color>
+    <color name="outline_variant_dark">#54504D</color>
+    <color name="outline_dark">#95908D</color>
     <color name="ic_launcher_background">#000000</color>
 
     <!-- ================= Blue Wave palette (dari AndroidIDE-R theme_blue_wave.xml) ================= -->
@@ -62,7 +73,7 @@
     <color name="bw_outline_dark">#FF8F9099</color>
     <color name="bw_error_dark">#FFF2B8B5</color>
     <!-- Home v2 ala android-acs (706412584): kartu + aksen amber/plum -->
-    <color name="home_card">#FFFFFFFF</color>
+    <color name="home_card">#FFFFFAF3</color>
     <color name="home_card_stroke">#1F6F5A4A</color>
     <color name="home_amber_container">#33F6B347</color>
     <color name="home_amber_icon">#FFB8770F</color>
