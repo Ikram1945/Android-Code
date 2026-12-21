@@ -132,6 +132,7 @@ class GitPanel(
                         if (i == idx) activeBg else 0)
                     b.iconTint = android.content.res.ColorStateList.valueOf(
                         if (i == idx) activeFg else idleFg)
+                    b.setTextColor(if (i == idx) activeFg else idleFg)
                 }
             }
         }
