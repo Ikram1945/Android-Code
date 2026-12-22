@@ -152,6 +152,8 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         // Build tidak bisa dimulai sebelum toolchain + pemanasan cache selesai.
         buildBtn.setEnabled(false);
         buildBtn.setAlpha(0.4f);
+        ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
+        binding.editorProgress.setVisibility(View.VISIBLE);
 
         showEmpty(true);
         restoreTabs();
@@ -164,7 +166,17 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             runOnUiThread(() -> {
                 appendLog("[status] toolchain " + (tc.ready() ? "SIAP" : "BELUM siap"));
                 if (tc.ready()) startIndexing();
-                else buildBtn.setEnabled(false);
+                else {
+                    // Toolchain belum siap: jelaskan, tombol jadi coba lagi.
+                    binding.editorProgress.setVisibility(View.GONE);
+                    ((android.widget.ImageButton) buildBtn)
+                            .setImageResource(R.drawable.ic_run_acs);
+                    problem("[status] toolchain BELUM siap — ketuk tombol Build "
+                            + "untuk mencoba ekstrak ulang");
+                    buildBtn.setEnabled(true);
+                    buildBtn.setAlpha(1f);
+                    buildBtn.setOnClickListener(v -> retryToolchain());
+                }
             });
         }).start();
     }
@@ -521,11 +533,38 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
     // =========================================================== konsol + build
 
     /** Indexing saat buka proyek: tombol Run ditiadakan sementara, hangatkan cache agar build cepat. */
+    /** Coba ekstrak toolchain lagi setelah gagal, lalu pemanasan. */
+    private void retryToolchain() {
+        buildBtn.setEnabled(false);
+        buildBtn.setAlpha(0.4f);
+        ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
+        binding.editorProgress.setVisibility(View.VISIBLE);
+        new Thread(() -> {
+            tc.ensure();
+            runOnUiThread(() -> {
+                appendLog("[status] toolchain " + (tc.ready() ? "SIAP" : "BELUM siap"));
+                if (tc.ready()) {
+                    buildBtn.setOnClickListener(v -> startBuild());
+                    startIndexing();
+                } else {
+                    binding.editorProgress.setVisibility(View.GONE);
+                    ((android.widget.ImageButton) buildBtn)
+                            .setImageResource(R.drawable.ic_run_acs);
+                    problem("[status] toolchain masih BELUM siap — ketuk lagi untuk mencoba");
+                    buildBtn.setEnabled(true);
+                    buildBtn.setAlpha(1f);
+                }
+            });
+        }).start();
+    }
+
     private void startIndexing() {
         if (AppSettings.isLowMemory(this)) {
             appendLog("\n[index] mode hemat memori: pemanasan latar dilewati");
             buildBtn.setEnabled(true);
             buildBtn.setAlpha(1f);
+            ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_run_acs);
+            binding.editorProgress.setVisibility(View.GONE);
             return;
         }
         indexing = true;
