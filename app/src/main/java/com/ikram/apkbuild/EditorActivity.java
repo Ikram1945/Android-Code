@@ -152,7 +152,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         // Build tidak bisa dimulai sebelum toolchain + pemanasan cache selesai.
         buildBtn.setEnabled(false);
         buildBtn.setAlpha(0.4f);
-        ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
+        spinBuildIcon(true);
         binding.editorProgress.setVisibility(View.VISIBLE);
 
         showEmpty(true);
@@ -164,13 +164,13 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         new Thread(() -> {
             tc.ensure();
             runOnUiThread(() -> {
+                if (binding == null) return;
                 appendLog("[status] toolchain " + (tc.ready() ? "SIAP" : "BELUM siap"));
                 if (tc.ready()) startIndexing();
                 else {
                     // Toolchain belum siap: jelaskan, tombol jadi coba lagi.
                     binding.editorProgress.setVisibility(View.GONE);
-                    ((android.widget.ImageButton) buildBtn)
-                            .setImageResource(R.drawable.ic_run_acs);
+spinBuildIcon(false);
                     problem("[status] toolchain BELUM siap — ketuk tombol Build "
                             + "untuk mencoba ekstrak ulang");
                     buildBtn.setEnabled(true);
@@ -534,22 +534,39 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
 
     /** Indexing saat buka proyek: tombol Run ditiadakan sementara, hangatkan cache agar build cepat. */
     /** Coba ekstrak toolchain lagi setelah gagal, lalu pemanasan. */
+    /** Ikon Build jadi spinner berputar selama toolchain/pemanasan/build. */
+    private void spinBuildIcon(boolean on) {
+        ((android.widget.ImageButton) buildBtn).setImageResource(
+                on ? R.drawable.ic_build_spinner : R.drawable.ic_run_acs);
+        buildBtn.clearAnimation();
+        if (on) {
+            android.view.animation.RotateAnimation rot =
+                    new android.view.animation.RotateAnimation(0f, 360f,
+                            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f,
+                            android.view.animation.Animation.RELATIVE_TO_SELF, 0.5f);
+            rot.setDuration(900);
+            rot.setRepeatCount(android.view.animation.Animation.INFINITE);
+            rot.setInterpolator(new android.view.animation.LinearInterpolator());
+            buildBtn.startAnimation(rot);
+        }
+    }
+
     private void retryToolchain() {
         buildBtn.setEnabled(false);
         buildBtn.setAlpha(0.4f);
-        ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
+        spinBuildIcon(true);
         binding.editorProgress.setVisibility(View.VISIBLE);
         new Thread(() -> {
             tc.ensure();
             runOnUiThread(() -> {
+                if (binding == null) return;
                 appendLog("[status] toolchain " + (tc.ready() ? "SIAP" : "BELUM siap"));
                 if (tc.ready()) {
                     buildBtn.setOnClickListener(v -> startBuild());
                     startIndexing();
                 } else {
                     binding.editorProgress.setVisibility(View.GONE);
-                    ((android.widget.ImageButton) buildBtn)
-                            .setImageResource(R.drawable.ic_run_acs);
+spinBuildIcon(false);
                     problem("[status] toolchain masih BELUM siap — ketuk lagi untuk mencoba");
                     buildBtn.setEnabled(true);
                     buildBtn.setAlpha(1f);
@@ -563,7 +580,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             appendLog("\n[index] mode hemat memori: pemanasan latar dilewati");
             buildBtn.setEnabled(true);
             buildBtn.setAlpha(1f);
-            ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_run_acs);
+spinBuildIcon(false);
             binding.editorProgress.setVisibility(View.GONE);
             return;
         }
@@ -571,7 +588,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         buildBtn.setEnabled(false);
         buildBtn.setAlpha(0.4f);
         binding.editorProgress.setVisibility(View.VISIBLE);
-        ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_build_spinner);
+        spinBuildIcon(true);
         binding.txtProjName.setText(proj.getName() + "  (mengindeks...)");
         appendLog("\n[index] menyiapkan cache (ECJ/D8/sign classloader + library)...");
         Thread t = new Thread(() -> {
@@ -588,7 +605,7 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
             runOnUiThread(() -> {
                 if (binding == null) return; // activity sudah ditutup
                 indexing = false;
-                ((android.widget.ImageButton) buildBtn).setImageResource(R.drawable.ic_run_acs);
+    spinBuildIcon(false);
                 binding.txtProjName.setText(proj.getName());
                 buildBtn.setEnabled(true);
                 buildBtn.setAlpha(1f);
