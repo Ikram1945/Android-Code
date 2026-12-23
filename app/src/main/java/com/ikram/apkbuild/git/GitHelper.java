@@ -279,6 +279,46 @@ public class GitHelper {
         }
     }
 
+    /** Discard semua perubahan sekaligus: reset hard + hapus untracked. */
+    public static int discardAll(Git git) throws Exception {
+        StatusInfo st = status(git);
+        int n = st.staged.size() + st.unstaged.size() + st.untracked.size();
+        git.reset().setMode(org.eclipse.jgit.api.ResetCommand.ResetType.HARD).call();
+        for (String path : st.untracked) {
+            File f = new File(git.getRepository().getWorkTree(), path);
+            if (f.exists()) f.delete();
+        }
+        return n;
+    }
+
+    /** Daftar branch lokal + remote (tanpa duplikat), branch aktif pertama. */
+    public static java.util.List<String> listBranches(Git git) throws Exception {
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        String cur = currentBranch(git);
+        if (cur != null) out.add(cur);
+        for (org.eclipse.jgit.lib.Ref r : git.branchList()
+                .setListMode(org.eclipse.jgit.api.ListBranchCommand.ListMode.ALL).call()) {
+            String name = r.getName()
+                    .replace("refs/heads/", "")
+                    .replace("refs/remotes/origin/", "");
+            if (!name.equals("HEAD")) out.add(name);
+        }
+        return new java.util.ArrayList<>(out);
+    }
+
+    /** Pindah branch; buat branch lokal dari origin bila belum ada. */
+    public static String checkoutBranch(Git git, String name) throws Exception {
+        boolean local = git.getRepository().exactRef("refs/heads/" + name) != null;
+        org.eclipse.jgit.api.CheckoutCommand co = git.checkout().setName(name);
+        if (!local) {
+            co.setCreateBranch(true)
+              .setStartPoint("origin/" + name)
+              .setUpstreamMode(org.eclipse.jgit.api.CreateBranchCommand.SetupUpstreamMode.TRACK);
+        }
+        co.call();
+        return name;
+    }
+
     public static void commit(Git git, String message, GitAccount account) throws GitAPIException {
         String name = account != null && !account.name.trim().isEmpty()
                 ? account.name.trim() : "ApkBuild";
@@ -542,6 +582,9 @@ public class GitHelper {
                 return name.substring("refs/remotes/origin/".length());
             }
         }
+        String cur = repo.getBranch();
+        if (cur != null && repo.exactRef("refs/remotes/origin/" + cur) != null) return cur;
+        if (repo.exactRef("refs/remotes/origin/master") != null) return "master";
         if (repo.exactRef("refs/remotes/origin/main") != null) return "main";
         if (repo.exactRef("refs/remotes/origin/master") != null) return "master";
         return null;

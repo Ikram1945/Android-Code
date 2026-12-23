@@ -136,6 +136,11 @@
                                 app:icon="@drawable/ic_add"
                                 android:layout_width="match_parent" android:layout_height="wrap_content" />
                             <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnDiscardAll" style="@style/Widget.Material3.Button.OutlinedButton"
+                                android:layout_margin="4dp" android:text="Discard All"
+                                app:icon="@drawable/ic_sweep_delete"
+                                android:layout_width="match_parent" android:layout_height="wrap_content" />
+                            <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnRefresh" style="@style/Widget.Material3.Button.OutlinedButton"
                                 android:layout_margin="4dp" android:text="Refresh"
                                 app:icon="@drawable/ic_sync"
@@ -195,9 +200,12 @@
                 <LinearLayout android:id="@+id/pageBranches" android:orientation="vertical"
                     android:visibility="gone"
                     android:layout_width="match_parent" android:layout_height="wrap_content">
-                    <TextView android:layout_marginTop="16dp" android:textSize="14sp"
-                        android:textColor="?attr/colorOnSurfaceVariant"
-                        android:text="Branch aktif tampil di halaman Changes. Ganti branch belum didukung."
+                    <TextView android:layout_marginTop="16dp" android:textSize="14sp" android:textStyle="bold"
+                        android:textColor="?attr/colorOnSurface"
+                        android:text="Pilih branch"
+                        android:layout_width="match_parent" android:layout_height="wrap_content" />
+                    <LinearLayout android:id="@+id/branchesContainer" android:orientation="vertical"
+                        android:layout_marginTop="8dp"
                         android:layout_width="match_parent" android:layout_height="wrap_content" />
                 </LinearLayout>
 

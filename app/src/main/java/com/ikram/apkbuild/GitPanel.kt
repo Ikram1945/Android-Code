@@ -22,33 +22,33 @@ import kotlin.concurrent.thread
  */
 class GitPanel(
     private val act: Activity,
-    root: View,
+    private val rootView: View,
     private val proj: File,
     onBackToFiles: Runnable
 ) {
     private var account: GitAccount
 
-    private val layoutNoRepo: View = root.findViewById(R.id.layoutNoRepo)
-    private val layoutRepo: View = root.findViewById(R.id.layoutRepo)
-    private val edtRemoteInit: EditText = root.findViewById(R.id.edtRemoteInit)
-    private val edtCommit: EditText = root.findViewById(R.id.edtCommit)
-    private val edtRemote: EditText = root.findViewById(R.id.edtRemote)
-    private val txtBranch: TextView = root.findViewById(R.id.txtBranch)
-    private val txtRemote: TextView = root.findViewById(R.id.txtRemote)
-    private val txtStaged: TextView = root.findViewById(R.id.txtStaged)
-    private val txtUnstaged: TextView = root.findViewById(R.id.txtUnstaged)
-    private val txtUntracked: TextView = root.findViewById(R.id.txtUntracked)
-    private val txtLog: TextView = root.findViewById(R.id.txtLog)
-    private val chkPushAfter: CheckBox = root.findViewById(R.id.chkPushAfter)
-    private val btnInit: Button = root.findViewById(R.id.btnInit)
-    private val btnStage: Button = root.findViewById(R.id.btnStage)
-    private val btnCommit: Button = root.findViewById(R.id.btnCommit)
-    private val btnFetch: Button = root.findViewById(R.id.btnFetch)
-    private val btnPull: Button = root.findViewById(R.id.btnPull)
-    private val btnPush: Button = root.findViewById(R.id.btnPush)
-    private val btnSaveRemote: Button = root.findViewById(R.id.btnSaveRemote)
-    private val btnSync: Button = root.findViewById(R.id.btnSync)
-    private val btnHistory: Button = root.findViewById(R.id.btnHistory)
+    private val layoutNoRepo: View = rootView.findViewById(R.id.layoutNoRepo)
+    private val layoutRepo: View = rootView.findViewById(R.id.layoutRepo)
+    private val edtRemoteInit: EditText = rootView.findViewById(R.id.edtRemoteInit)
+    private val edtCommit: EditText = rootView.findViewById(R.id.edtCommit)
+    private val edtRemote: EditText = rootView.findViewById(R.id.edtRemote)
+    private val txtBranch: TextView = rootView.findViewById(R.id.txtBranch)
+    private val txtRemote: TextView = rootView.findViewById(R.id.txtRemote)
+    private val txtStaged: TextView = rootView.findViewById(R.id.txtStaged)
+    private val txtUnstaged: TextView = rootView.findViewById(R.id.txtUnstaged)
+    private val txtUntracked: TextView = rootView.findViewById(R.id.txtUntracked)
+    private val txtLog: TextView = rootView.findViewById(R.id.txtLog)
+    private val chkPushAfter: CheckBox = rootView.findViewById(R.id.chkPushAfter)
+    private val btnInit: Button = rootView.findViewById(R.id.btnInit)
+    private val btnStage: Button = rootView.findViewById(R.id.btnStage)
+    private val btnCommit: Button = rootView.findViewById(R.id.btnCommit)
+    private val btnFetch: Button = rootView.findViewById(R.id.btnFetch)
+    private val btnPull: Button = rootView.findViewById(R.id.btnPull)
+    private val btnPush: Button = rootView.findViewById(R.id.btnPush)
+    private val btnSaveRemote: Button = rootView.findViewById(R.id.btnSaveRemote)
+    private val btnSync: Button = rootView.findViewById(R.id.btnSync)
+    private val btnHistory: Button = rootView.findViewById(R.id.btnHistory)
 
     private var busy = false
     private var lastResult = ""
@@ -57,14 +57,15 @@ class GitPanel(
         GitHelper.installEnvironment(act)
         account = GitAccount.load(act)
 
-        root.findViewById<TextView>(R.id.txtProject).text = proj.name
-        root.findViewById<View>(R.id.btnBack).setOnClickListener { onBackToFiles.run() }
-        root.findViewById<View>(R.id.btnAccount).setOnClickListener {
+        rootView.findViewById<TextView>(R.id.txtProject).text = proj.name
+        rootView.findViewById<View>(R.id.btnBack).setOnClickListener { onBackToFiles.run() }
+        rootView.findViewById<View>(R.id.btnAccount).setOnClickListener {
             act.startActivity(Intent(act, GitAccountActivity::class.java))
         }
 
-        setupRail(root)
-        root.findViewById<View>(R.id.btnRefresh).setOnClickListener { refresh() }
+        setupRail(rootView)
+        rootView.findViewById<View>(R.id.btnRefresh).setOnClickListener { refresh() }
+        rootView.findViewById<View>(R.id.btnDiscardAll).setOnClickListener { confirmDiscardAll() }
         btnInit.setOnClickListener { doInit() }
         btnStage.setOnClickListener {
             runOp("Stage") {
@@ -107,16 +108,50 @@ class GitPanel(
         }
     }
 
+    private fun confirmDiscardAll() {
+        AlertDialog.Builder(act)
+            .setTitle("Discard All")
+            .setMessage("Buang semua perubahan yang belum di-commit? Tidak bisa dibatalkan.")
+            .setPositiveButton("Discard semua") { _, _ ->
+                runOp("Discard") {
+                    GitHelper.open(proj).use {
+                        val n = GitHelper.discardAll(it)
+                        "$n file perubahan dibuang"
+                    }
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Daftar branch, yang aktif terpilih; ketuk untuk pindah. */
+    private fun buildBranchList(branches: List<String>, current: String?) {
+        val container = rootView.findViewById<android.widget.LinearLayout>(R.id.branchesContainer)
+            ?: return
+        container.removeAllViews()
+        for (name in branches) {
+            val btn = com.google.android.material.button.MaterialButton(act)
+            btn.text = if (name == current) "✓ $name (aktif)" else name
+            btn.isAllCaps = false
+            btn.setOnClickListener {
+                if (name != current) runOp("Branch") {
+                    GitHelper.open(proj).use { "Pindah ke branch " + GitHelper.checkoutBranch(it, name) }
+                }
+            }
+            container.addView(btn)
+        }
+    }
+
     /** Rail kiri ala ACS: Changes/History/Branches/Remotes/Settings. */
     private fun setupRail(root: View) {
         val pages = listOf(
             R.id.pageChanges, R.id.pageHistory, R.id.pageBranches,
             R.id.pageRemotes, R.id.pageSettings
-        ).map { root.findViewById<View>(it) }
+        ).map { rootView.findViewById<View>(it) }
         val rails = listOf(
             R.id.railChanges, R.id.railHistory, R.id.railBranches,
             R.id.railRemotes, R.id.railSettings
-        ).map { root.findViewById<com.google.android.material.button.MaterialButton>(it) }
+        ).map { rootView.findViewById<com.google.android.material.button.MaterialButton>(it) }
         val activeBg = com.google.android.material.color.MaterialColors.getColor(
             act, com.google.android.material.R.attr.colorPrimaryContainer, 0)
         val activeFg = com.google.android.material.color.MaterialColors.getColor(
@@ -156,6 +191,7 @@ class GitPanel(
                     val st = GitHelper.status(git)
                     val remote = GitHelper.remoteUrl(git)
                     val unborn = GitHelper.isUnborn(git)
+                    val branches = GitHelper.listBranches(git)
                     act.runOnUiThread {
                         setBusy(false, null)
                         txtLog.text = lastResult
@@ -165,6 +201,7 @@ class GitPanel(
                         if (st.ahead > 0) sync += "  ↑${st.ahead}"
                         if (st.behind > 0) sync += "  ↓${st.behind}"
                         txtBranch.text = "Branch: ${st.branch}$sync"
+                        buildBranchList(branches, st.branch)
                         txtRemote.text = if (remote.isNullOrEmpty())
                             "Belum ada remote origin" else "origin: $remote"
                         if (!remote.isNullOrEmpty() && edtRemote.text.toString().isEmpty()) {
