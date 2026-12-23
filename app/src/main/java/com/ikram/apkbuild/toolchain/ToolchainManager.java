@@ -19,7 +19,7 @@ import java.io.OutputStream;
  *   core-lambda-stubs    stubs desugar
  *   debug.keystore       keystore debug default
  *   ecj.dex.zip          ECJ ter-patch (Runtime$Version->shim) + shim, siap dalvikvm
- *   r8.dex.zip           D8/R8 dex, siap dalvikvm
+ *   r8.dex.zip           D8/R8 9.5.29 dex, siap dalvikvm
  *   kotlin/compose-compiler-plugin.jar   plugin compiler Compose (jar asli, dibaca K2)
  *   kotlin/compose-compiler-plugin.dex.zip  class plugin di-dex (classpath VM, untuk ART)
  *   libaapt2.so (jniLibs) aapt2 native, diekstrak ART ke nativeLibraryDir otomatis
@@ -70,7 +70,7 @@ public class ToolchainManager {
         File verFile = new File(dir, ".asset-ver");
         // v17: paksa ekstrak ulang. Sebelumnya extractAsset menerima file panjang-berapapun
         // yang sudah ada, jadi android.jar yang terpotong di device lama tak pernah diperbaiki.
-        String wantVer = "v17-asset-integrity";
+        String wantVer = "v18-r8-9.5.29";
         if (!wantVer.equals(Util.readText(verFile))) {
             deleteChildren(libsDir);
             Util.writeText(verFile, wantVer);
