@@ -85,8 +85,10 @@ public class ViewBindingGen {
                             String nm = layoutRef.substring(layoutRef.lastIndexOf('/') + 1);
                             String includeCls = toBindingName(nm);
                             viewType = includeCls; // bound via .bind()
-                            // id default dari layout name
-                            if (id == null) id = "@+id/" + nm;
+                            // <include> tanpa android:id TIDAK punya field binding
+                            // (sama seperti ViewBinding asli). Mengarang id dari nama
+                            // layout menghasilkan R.id.<nama_layout> yang tidak ada
+                            // -> "layout_x cannot be resolved" saat compileJava.
                         }
                     }
                     if (id != null && id.startsWith("@+id/")) {
