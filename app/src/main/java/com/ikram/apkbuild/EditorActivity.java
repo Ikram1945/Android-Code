@@ -433,8 +433,12 @@ spinBuildIcon(false);
             BuildPipeline pl = lastPipeline;
             if (pl != null) pl.stopWorker();
         } catch (Throwable ignored) {}
-        // clearCache dihapus: CACHED static tetap dipegang proses sampai app mati, mengosongkannya
-        // tak menghemat memori tapi memaksa reload 68MB+ kotlin/r8 saat buka proyek berikutnya.
+        // Bebaskan memori proyek ini (seperti CodeAssist 3.59): cache statis
+        // dipangkas, buffer log dikosongkan. InProcessTools.clearCache tetap
+        // tidak dipakai: memaksa reload 68MB+ kotlin/r8 proyek berikutnya.
+        try { com.ikram.apkbuild.build.BuildPipeline.trimStaticCaches(); } catch (Throwable ignored) {}
+        synchronized (logBuf) { logBuf.setLength(0); }
+        synchronized (errBuf) { errBuf.setLength(0); }
     }
 
     @Override
@@ -615,7 +619,9 @@ spinBuildIcon(false);
         });
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
-        t.start();
+        // Beri UI waktu tampil dulu sebelum pemanasan berat mulai.
+        new android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed(() -> { if (binding != null) t.start(); }, 600);
         indexingThread = t;
     }
 
