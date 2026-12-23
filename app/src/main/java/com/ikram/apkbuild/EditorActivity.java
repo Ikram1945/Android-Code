@@ -707,7 +707,8 @@ spinBuildIcon(false);
         menu.add(0, 3, 2, "Library").setIcon(R.drawable.ic_library);
         menu.add(0, 4, 3, consoleOpen ? "Tutup log" : "Buka log")
                 .setIcon(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
-        menu.add(0, 5, 4, "Kembali ke beranda").setIcon(R.drawable.ic_arrow_back);
+        menu.add(0, 6, 4, "Clean project").setIcon(R.drawable.ic_sweep_delete);
+        menu.add(0, 5, 5, "Kembali ke beranda").setIcon(R.drawable.ic_arrow_back);
         for (int i = 0; i < menu.size(); i++) {
             android.graphics.drawable.Drawable icon = menu.getItem(i).getIcon();
             if (icon != null) {
@@ -728,11 +729,47 @@ spinBuildIcon(false);
                 case 2: promptCodeTools(); return true;
                 case 3: promptLibraries(); return true;
                 case 4: toggleConsole(); return true;
+                case 6: cleanProject(); return true;
                 case 5: finish(); return true;
                 default: return false;
             }
         });
         popup.show();
+    }
+
+    /** Clean project seperti CodeAssist: hapus output build, build berikutnya segar. */
+    private void cleanProject() {
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Clean project")
+                .setMessage("Hapus output build proyek ini? Build berikutnya mulai dari awal.")
+                .setPositiveButton("Clean", (d, w) -> new Thread(() -> {
+                    long freed = 0;
+                    java.io.File[] targets = {
+                            new java.io.File(proj, "app/build"),
+                            new java.io.File(proj, "build")};
+                    for (java.io.File t : targets) {
+                        freed += dirSize(t);
+                        Util.deleteRecursive(t);
+                    }
+                    final long mb = freed / (1024 * 1024);
+                    runOnUiThread(() -> {
+                        if (binding == null) return;
+                        appendLog("[clean] output build dihapus (" + mb + " MB)");
+                        android.widget.Toast.makeText(this,
+                                "Clean selesai (" + mb + " MB)", android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                }).start())
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private long dirSize(java.io.File f) {
+        if (f == null || !f.exists()) return 0;
+        if (f.isFile()) return f.length();
+        long sum = 0;
+        java.io.File[] c = f.listFiles();
+        if (c != null) for (java.io.File x : c) sum += dirSize(x);
+        return sum;
     }
 
     private void toggleConsole() {
