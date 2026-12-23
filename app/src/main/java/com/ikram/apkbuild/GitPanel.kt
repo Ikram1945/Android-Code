@@ -109,9 +109,24 @@ class GitPanel(
     }
 
     private fun confirmDiscardAll() {
-        AlertDialog.Builder(act)
-            .setTitle("Discard All")
-            .setMessage("Buang semua perubahan yang belum di-commit? Tidak bisa dibatalkan.")
+        thread {
+            var untracked = 0
+            var changed = 0
+            try {
+                GitHelper.open(proj).use {
+                    val st = GitHelper.status(it)
+                    untracked = st.untracked.size
+                    changed = st.staged.size + st.unstaged.size
+                }
+            } catch (e: Exception) { }
+            act.runOnUiThread {
+                val msg = StringBuilder("Buang semua perubahan yang belum di-commit? Tidak bisa dibatalkan.")
+                if (changed > 0) msg.append("\n\n").append(changed).append(" file berubah akan dikembalikan.")
+                if (untracked > 0) msg.append("\n\n⚠ ").append(untracked)
+                    .append(" file baru yang belum pernah di-commit akan terhapus PERMANEN.")
+                AlertDialog.Builder(act)
+                    .setTitle("Discard All")
+                    .setMessage(msg.toString())
             .setPositiveButton("Discard semua") { _, _ ->
                 runOp("Discard") {
                     GitHelper.open(proj).use {
@@ -120,8 +135,10 @@ class GitPanel(
                     }
                 }
             }
-            .setNegativeButton("Batal", null)
-            .show()
+                    .setNegativeButton("Batal", null)
+                    .show()
+            }
+        }
     }
 
     /** Daftar branch, yang aktif terpilih; ketuk untuk pindah. */
