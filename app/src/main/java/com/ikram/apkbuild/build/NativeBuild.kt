@@ -154,7 +154,10 @@ object NativeBuild {
                     "--sysroot=${File(tc, "sysroot").absolutePath}",
                     "-I${File(tc, "include").absolutePath}",
                     "-I${cppDir(projectRoot).absolutePath}",
-                    "-fPIC", "-O2")
+                    "-fPIC", "-O2",
+                    // Dijalankan via linker64: clang tak bisa menebak folder
+                    // resource dari path exe, jadi sebutkan eksplisit.
+                    "-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
             if (!src.name.endsWith(".c")) cmd.add("-std=c++17")
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
@@ -169,6 +172,7 @@ object NativeBuild {
                 "-shared", "-o", so.absolutePath)
         objs.forEach { link.add(it.absolutePath) }
         link.addAll(listOf("-llog", "-landroid", "-lm"))
+        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
     }
@@ -184,7 +188,8 @@ object NativeBuild {
             val p = pb.start()
             p.inputStream.bufferedReader().forEachLine { log.log("[native] $it") }
             val code = p.waitFor()
-            if (code != 0) log.problem("[native] gagal (exit=$code): ${cmd.first()}")
+            if (code != 0) log.problem("[native] gagal (exit=$code): "
+                    + full.joinToString(" "))
             code == 0
         } catch (e: Exception) {
             log.problem("[native] tidak bisa menjalankan clang: ${e.message}")
