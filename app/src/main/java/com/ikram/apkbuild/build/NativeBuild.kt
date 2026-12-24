@@ -196,7 +196,12 @@ object NativeBuild {
                 File(sysLib, "crtend_so.o").absolutePath,
                 "--no-undefined"))
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
-        return run(link, tc, log)
+        if (!run(link, tc, log)) return false
+        // libnative-lib.so bergantung libc++_shared.so saat runtime:
+        // salin ke jniLibs supaya ikut terpaket ke APK.
+        val shared = File(tc, "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
+        if (shared.isFile) shared.copyTo(File(outDir, "libc++_shared.so"), overwrite = true)
+        return true
     }
 
     private fun run(cmd: List<String>, tc: File, log: Util.Log): Boolean {
