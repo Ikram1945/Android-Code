@@ -52,6 +52,7 @@ public final class TextMateLanguages {
             register(ctx, dir, "kotlin", "source.kotlin", "Kotlin.tmLanguage", "language-configuration.json");
             register(ctx, dir, "xml", "text.xml", "xml.tmLanguage.json", "language-configuration.json");
             register(ctx, dir, "java", "source.java", "java.tmLanguage.json", "language-configuration.json");
+            register(ctx, dir, "cpp", "source.cpp", "cpp.tmLanguage.json", "language-configuration.json");
             initialized = true;
         } catch (Throwable t) {
             Log.w(TAG, "init gagal: " + t);
@@ -131,6 +132,9 @@ public final class TextMateLanguages {
             if (lower.endsWith(".kt") || lower.endsWith(".kts")) scope = "source.kotlin";
             else if (lower.endsWith(".xml")) scope = "text.xml";
             else if (lower.endsWith(".java")) scope = "source.java";
+            else if (lower.endsWith(".cpp") || lower.endsWith(".cc") || lower.endsWith(".cxx")
+                    || lower.endsWith(".c") || lower.endsWith(".h") || lower.endsWith(".hpp"))
+                scope = "source.cpp";
             if (scope == null) return null;
             // JANGAN create kalau grammar tak ter-load: TextMateLanguage dengan grammar null
             // bikin analyze rusak -> editor tampak kosong. Fallback EmptyLanguage aman.
