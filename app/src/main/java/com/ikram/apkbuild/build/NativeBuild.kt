@@ -172,15 +172,17 @@ object NativeBuild {
             stamp.writeText(fp)
         }
         val so = File(outDir, "lib${libName(projectRoot)}.so")
-        val link = arrayListOf(clang,
-                "--target=aarch64-linux-android$minApi",
-                "--sysroot=${File(tc, "sysroot").absolutePath}",
-                "-fuse-ld=${File(tc, "bin/lld").absolutePath}",
-                "-shared", "-o", so.absolutePath)
+        // Tautkan dengan lld langsung (dijalankan run() via linker64).
+        // Lewat driver clang, clang mengeksekusi lld sendiri dan ditolak W^X.
+        val sysLib = File(tc, "sysroot/usr/lib/aarch64-linux-android/$minApi")
+        val link = arrayListOf(File(tc, "bin/lld").absolutePath,
+                "-shared", "-o", so.absolutePath,
+                "-L${sysLib.absolutePath}",
+                "-L${File(tc, "sysroot/usr/lib/aarch64-linux-android").absolutePath}",
+                "-L${File(tc, "lib").absolutePath}")
         objs.forEach { link.add(it.absolutePath) }
-        link.addAll(listOf("-llog", "-landroid", "-lm"))
-        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
-        link.add("-fintegrated-cc1")
+        link.addAll(listOf("-llog", "-landroid", "-lm", "-lc", "-ldl",
+                "-lc++_shared", "--no-undefined"))
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
     }
