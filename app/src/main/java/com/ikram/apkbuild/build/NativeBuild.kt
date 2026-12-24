@@ -176,7 +176,8 @@ object NativeBuild {
         // Lewat driver clang, clang mengeksekusi lld sendiri dan ditolak W^X.
         val sysLib = File(tc, "sysroot/usr/lib/aarch64-linux-android/$minApi")
         val link = arrayListOf(File(tc, "bin/lld").absolutePath,
-                "-shared", "-o", so.absolutePath,
+                // argv0 bukan ld.lld (lewat linker64) -> sebutkan flavor-nya
+                "-flavor", "gnu", "-shared", "-o", so.absolutePath,
                 "-L${sysLib.absolutePath}",
                 "-L${File(tc, "sysroot/usr/lib/aarch64-linux-android").absolutePath}",
                 "-L${File(tc, "lib").absolutePath}")
