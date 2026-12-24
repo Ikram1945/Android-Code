@@ -882,6 +882,7 @@ spinBuildIcon(false);
                     || l.startsWith("[install]")
                     || l.contains("[fail]") || l.contains("[!]")
                     || l.contains("[status] toolchain")
+                    || l.startsWith("[native]") || l.startsWith("[jni]")
                     || (l.contains("error") && !l.contains("0 error"));
             if (important && !line.trim().isEmpty()) out.append(line).append('\n');
         }
