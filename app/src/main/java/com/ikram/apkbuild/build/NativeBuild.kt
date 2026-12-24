@@ -183,7 +183,11 @@ object NativeBuild {
                 "-L${File(tc, "lib").absolutePath}")
         objs.forEach { link.add(it.absolutePath) }
         link.addAll(listOf("-llog", "-landroid", "-lm", "-lc", "-ldl",
-                "-lc++_shared", "--no-undefined"))
+                "-lc++_shared",
+                // _Unwind_Resume dkk dari libunwind + compiler-rt builtins
+                "-lunwind",
+                File(tc, "lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a").absolutePath,
+                "--no-undefined"))
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
     }
