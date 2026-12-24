@@ -66,6 +66,11 @@ class CreateProjectActivity : ThemedActivity() {
             "UI deklaratif Jetpack Compose: satu Activity + layar Compose, antarmuka ditulis murni Kotlin.",
             "compose", "Kotlin + M3",
         ),
+        Template(
+            "Android Native (C++)",
+            "Activity Java + kode C++ di app/src/main/cpp lewat JNI. Butuh plugin C++ terpasang (Pengaturan > Plugin).",
+            "android", "C++ / JNI",
+        ),
     )
 
     private var selectedTemplate = 0

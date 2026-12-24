@@ -55,6 +55,7 @@ public class ProjectCreator {
         if (root.exists()) { return false; }
         boolean material = template == 1;
         boolean compose = template == 2;
+        boolean nativeCpp = template == 3;
         File app = ProjectConfig.appDir(root);
         File src = ProjectConfig.javaDir(root);
         String pkgPath = pkg.replace('.', '/');
@@ -273,6 +274,36 @@ public class ProjectCreator {
         // Compose: satu file Kotlin dengan @Composable. Compile Kotlin mendeteksi runtime
         // Compose di classpath -> plugin compiler Compose aktif (rewrite Composer/$changed).
         // Tema: Material3 via setContent; tak butuh layout XML.
+        if (nativeCpp) {
+            // MainActivity memuat libnative-lib.so dan menampilkan string dari C++.
+            Util.writeText(new File(pkgDir, "MainActivity.java"),
+                    "package " + pkg + ";\n\n"
+                    + "import android.app.Activity;\n"
+                    + "import android.os.Bundle;\n"
+                    + "import android.widget.TextView;\n\n"
+                    + "public class MainActivity extends Activity {\n"
+                    + "    static { System.loadLibrary(\"native-lib\"); }\n\n"
+                    + "    public native String stringFromJNI();\n\n"
+                    + "    @Override protected void onCreate(Bundle b) {\n"
+                    + "        super.onCreate(b);\n"
+                    + "        TextView tv = new TextView(this);\n"
+                    + "        tv.setText(stringFromJNI());\n"
+                    + "        tv.setTextSize(20);\n"
+                    + "        setContentView(tv);\n"
+                    + "    }\n"
+                    + "}\n");
+            File cpp = new File(app, "src/main/cpp");
+            cpp.mkdirs();
+            String jniName = "Java_" + pkg.replace('.', '_') + "_MainActivity_stringFromJNI";
+            Util.writeText(new File(cpp, "native-lib.cpp"),
+                    "#include <jni.h>\n"
+                    + "#include <string>\n\n"
+                    + "extern \"C\" JNIEXPORT jstring JNICALL\n"
+                    + jniName + "(JNIEnv* env, jobject /* thiz */) {\n"
+                    + "    std::string hello = \"Hello from C++\";\n"
+                    + "    return env->NewStringUTF(hello.c_str());\n"
+                    + "}\n");
+        }
         if (compose) {
             Util.writeText(new File(pkgDir, "MainActivity.kt"),
                     "package " + pkg + "\n\n"

@@ -342,6 +342,8 @@ public class BuildPipeline {
         if (assetsSrc.isDirectory()) assetsDirs.add(assetsSrc);
         File jniSrc = new File(ProjectConfig.appDir(projectRoot), "src/main/jniLibs");
         if (jniSrc.isDirectory()) jniLibDirs.add(jniSrc);
+        // Output compile C/C++ (NativeBuild.kt): work/native/jniLibs/<abi>/*.so
+        jniLibDirs.add(new File(work, "native/jniLibs"));
 
         // library
         List<File> libJars = new ArrayList<>();
@@ -373,7 +375,8 @@ public class BuildPipeline {
                 + ":" + cfg.minSdk + ":" + cfg.targetSdk + ":" + cfg.dexMode;
         String fp = fingerprint(srcDir, resDir, manifest) + libsFp(libJars) + cfgFp
                 + (assetsSrc != null ? dirFingerprint(java.util.Collections.singletonList(assetsSrc)) : "")
-                + (jniSrc != null ? dirFingerprint(java.util.Collections.singletonList(jniSrc)) : "");
+                + (jniSrc != null ? dirFingerprint(java.util.Collections.singletonList(jniSrc)) : "")
+                + dirFingerprint(java.util.Collections.singletonList(NativeBuild.INSTANCE.cppDir(projectRoot)));
         // AAR lokal di-hash UTUH (bukan hanya classes.jar): assets/ + jni/ di dalamnya tak terwakili
         // oleh classes.jar. Pakai hash isi (hashOf, bukan mtime) sesuai ATURAN README anti "cache hantu".
         FpBuilder localAarFp = new FpBuilder();
@@ -777,6 +780,33 @@ public class BuildPipeline {
 
         // 5. package — sudah punya cache sendiri (.pkg-fp), tapi tetap didaftarkan supaya urutannya
         // konsisten & statusnya tampil di konsol. Handler di dalam packageApk() yang menentukan skip.
+        // 5b. compileNative (C/C++, plugin) — hanya bila ada sumber di app/src/main/cpp.
+        // Mekanismenya di NativeBuild.kt (migrasi Kotlin), pipeline hanya memanggilnya.
+        if (!NativeBuild.INSTANCE.sources(projectRoot).isEmpty()) {
+            stages.add(new Stage() {
+                public String name() { return "compileNative"; }
+                public String inputFp() {
+                    FpBuilder sb = new FpBuilder();
+                    for (File f : NativeBuild.INSTANCE.sources(projectRoot))
+                        sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
+                    sb.append("api:").append(minApi);
+                    return sb.hash();
+                }
+                public String outputFp() {
+                    File dir = new File(work, "native/jniLibs/arm64-v8a");
+                    File[] sos = dir.listFiles((d, n) -> n.endsWith(".so"));
+                    if (sos == null || sos.length == 0) return null;
+                    FpBuilder sb = new FpBuilder();
+                    for (File f : sos) sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
+                    return sb.hash();
+                }
+                public void beforeRun(StageRunner r) { hashMemo.clear(); }
+                public boolean run() {
+                    return NativeBuild.INSTANCE.compile(ctx.getFilesDir(), projectRoot, work, minApi, log);
+                }
+            });
+        }
+
         stages.add(new Stage() {
             public String name() { return "package"; }
             // SENG AJA tanpa fingerprint di sini. packageApk() sudah punya cache lengkap (.pkg-fp =
