@@ -789,6 +789,8 @@ public class BuildPipeline {
                     FpBuilder sb = new FpBuilder();
                     for (File f : NativeBuild.INSTANCE.sources(projectRoot))
                         sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
+                    for (File f : NativeBuild.INSTANCE.headers(projectRoot))
+                        sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
                     sb.append("api:").append(minApi);
                     return sb.hash();
                 }

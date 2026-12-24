@@ -29,6 +29,22 @@ object NativeBuild {
 
     fun toolchainDir(filesDir: File): File = File(filesDir, "plugins/cpp-toolchain")
 
+    /** Header proyek (.h/.hpp) ikut fingerprint: ubah header = compile ulang pemakainya. */
+    fun headers(projectRoot: File): List<File> {
+        val dir = cppDir(projectRoot)
+        if (!dir.isDirectory) return emptyList()
+        return dir.walkTopDown()
+            .filter { it.isFile && (it.name.endsWith(".h") || it.name.endsWith(".hpp")
+                    || it.name.endsWith(".hh")) }
+            .sortedBy { it.absolutePath }.toList()
+    }
+
+    private fun hashOf(files: List<File>): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        for (f in files) { md.update(f.name.toByteArray()); md.update(f.readBytes()) }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     fun installed(filesDir: File): Boolean {
         val d = toolchainDir(filesDir)
         return File(d, "bin/clang-21").exists() && File(d, "bin/lld").exists()
@@ -60,8 +76,12 @@ object NativeBuild {
         for (src in srcs) {
             val obj = File(objDir, src.nameWithoutExtension + ".o")
             objs.add(obj)
-            // Incremental sederhana: .o lebih baru dari sumber = lewati.
-            if (obj.isFile && obj.lastModified() >= src.lastModified()) continue
+            // Cache ala graf tugas CodeAssist: fingerprint hash isi sumber +
+            // semua header proyek, dicatat di samping .o. Cocok = lewati,
+            // bukan sekadar membandingkan waktu file.
+            val stamp = File(objDir, src.nameWithoutExtension + ".hash")
+            val fp = hashOf(listOf(src) + headers(projectRoot))
+            if (obj.isFile && stamp.isFile && stamp.readText() == fp) continue
             val cmd = arrayListOf(clang,
                     "--target=aarch64-linux-android$minApi",
                     "--sysroot=${File(tc, "sysroot").absolutePath}",
@@ -72,6 +92,7 @@ object NativeBuild {
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
             if (!run(cmd, tc, log)) return false
+            stamp.writeText(fp)
         }
         val so = File(outDir, "lib${libName(projectRoot)}.so")
         val link = arrayListOf(clang,
