@@ -119,6 +119,43 @@ object NativeBuild {
         return missing
     }
 
+    private fun baseCmd(tc: File, clang: String, projectRoot: File, minApi: Int) =
+        arrayListOf(clang,
+            "--target=aarch64-linux-android$minApi",
+            "--sysroot=${File(tc, "sysroot").absolutePath}",
+            "-I${File(tc, "include/c++/v1").absolutePath}",
+            "-I${File(tc, "include").absolutePath}",
+            "-I${File(tc, "include/aarch64-linux-android").absolutePath}",
+            "-I${cppDir(projectRoot).absolutePath}",
+            "-I${File(cppDir(projectRoot), "include").absolutePath}",
+            "-fPIC", "-O2", "-std=c++17", "-Wno-nullability-completeness",
+            "-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
+            "-fintegrated-cc1")
+
+    /** Prakompilasi header bersama; null kalau tak ada include / gagal (fallback biasa). */
+    private fun preparePch(tc: File, clang: String, projectRoot: File,
+                           srcs: List<File>, objDir: File, minApi: Int,
+                           log: Util.Log): File? {
+        val includes = LinkedHashSet<String>()
+        val re = Regex("""^\s*#include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE)
+        for (src in srcs) if (!src.name.endsWith(".c"))
+            re.findAll(src.readText()).forEach { includes.add(it.value.trim()) }
+        if (includes.isEmpty()) return null
+        val pchFile = File(objDir, "pch.pch")
+        val stamp = File(objDir, "pch.hash")
+        val fp = hashOf(headers(projectRoot)) + includes.joinToString()
+        if (pchFile.isFile && stamp.isFile && stamp.readText() == fp) return pchFile
+        val header = File(objDir, "pch.h")
+        header.writeText(includes.joinToString("\n") + "\n")
+        val cmd = baseCmd(tc, clang, projectRoot, minApi)
+        cmd.addAll(listOf("-x", "c++-header", header.absolutePath,
+                "-o", pchFile.absolutePath))
+        log.log("[native] prakompilasi header (PCH, ${includes.size} include)")
+        if (!run(cmd, tc, log)) { pchFile.delete(); return null }
+        stamp.writeText(fp)
+        return pchFile
+    }
+
     fun compile(filesDir: File, projectRoot: File, work: File,
                 minApi: Int, log: Util.Log): Boolean {
         val srcs = sources(projectRoot)
@@ -139,6 +176,10 @@ object NativeBuild {
         val objDir = File(work, "native/obj").apply { mkdirs() }
         val outDir = File(work, "native/jniLibs/arm64-v8a").apply { mkdirs() }
         val clang = File(tc, "bin/clang-21").absolutePath
+        // PCH otomatis: semua #include dari sumber C++ dikumpulkan dan
+        // diprakompilasi sekali (cache by hash). Header berat seperti Boost
+        // tidak di-parse ulang di tiap file/build.
+        val pch = preparePch(tc, clang, projectRoot, srcs, objDir, minApi, log)
         val objs = ArrayList<File>()
         for (src in srcs) {
             val obj = File(objDir, src.nameWithoutExtension + ".o")
@@ -167,7 +208,11 @@ object NativeBuild {
                     // Driver clang biasanya mengeksekusi dirinya lagi untuk cc1;
                     // lewat linker64 itu gagal diam-diam. Paksa cc1 in-process.
                     "-fintegrated-cc1")
-            if (!src.name.endsWith(".c")) cmd.add("-std=c++17")
+            if (!src.name.endsWith(".c")) {
+                cmd.add("-std=c++17")
+                cmd.add("-Wno-nullability-completeness")
+                if (pch != null) cmd.add("-include-pch=${pch.absolutePath}")
+            }
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
             if (!run(cmd, tc, log)) return false
