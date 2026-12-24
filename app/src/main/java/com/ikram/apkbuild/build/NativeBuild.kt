@@ -174,19 +174,26 @@ object NativeBuild {
         val so = File(outDir, "lib${libName(projectRoot)}.so")
         // Tautkan dengan lld langsung (dijalankan run() via linker64).
         // Lewat driver clang, clang mengeksekusi lld sendiri dan ditolak W^X.
+        // Baris tautan meniru persis yang driver clang NDK hasilkan
+        // (diperiksa dengan clang++ -###): crtbegin/crtend, libc++,
+        // compiler-rt builtins, libunwind.
         val sysLib = File(tc, "sysroot/usr/lib/aarch64-linux-android/$minApi")
+        val builtins = File(tc,
+            "lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a").absolutePath
         val link = arrayListOf(File(tc, "bin/lld").absolutePath,
-                // argv0 bukan ld.lld (lewat linker64) -> sebutkan flavor-nya
-                "-flavor", "gnu", "-shared", "-o", so.absolutePath,
+                "-flavor", "gnu", "-EL", "--fix-cortex-a53-843419",
+                "-z", "now", "-z", "relro", "-z", "max-page-size=16384",
+                "--hash-style=gnu", "--eh-frame-hdr", "-m", "aarch64linux",
+                "-shared", "-o", so.absolutePath,
+                File(sysLib, "crtbegin_so.o").absolutePath,
                 "-L${sysLib.absolutePath}",
                 "-L${File(tc, "sysroot/usr/lib/aarch64-linux-android").absolutePath}",
                 "-L${File(tc, "lib").absolutePath}")
         objs.forEach { link.add(it.absolutePath) }
-        link.addAll(listOf("-llog", "-landroid", "-lm", "-lc", "-ldl",
-                "-lc++_shared",
-                // _Unwind_Resume dkk dari libunwind + compiler-rt builtins
-                "-lunwind",
-                File(tc, "lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a").absolutePath,
+        link.addAll(listOf("-llog", "-landroid", "-lc++", "-lm",
+                builtins, "-l:libunwind.a", "-ldl", "-lc",
+                builtins, "-l:libunwind.a", "-ldl",
+                File(sysLib, "crtend_so.o").absolutePath,
                 "--no-undefined"))
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
