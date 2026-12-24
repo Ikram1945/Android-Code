@@ -59,6 +59,38 @@ object NativeBuild {
         return "native-lib"
     }
 
+    /**
+     * Pemeriksaan JNI ala plugin CodeAssist: method native di Java/Kotlin
+     * harus punya fungsi JNIEXPORT pasangannya di C/C++. Nama simbol JNI
+     * mengikuti package+class+method, salah satu huruf saja crash saat
+     * runtime, jadi dicek sebelum compile dan dilaporkan sebagai problem.
+     * Mengembalikan daftar simbol yang hilang.
+     */
+    fun missingJni(projectRoot: File): List<String> {
+        val cppText = (sources(projectRoot) + headers(projectRoot))
+            .joinToString("\n") { it.readText() }
+        val missing = ArrayList<String>()
+        val javaDir = File(projectRoot, "app/src/main/java")
+        if (!javaDir.isDirectory) return missing
+        val nativeRe = Regex("""native\s+(?:[\w<>\[\].]+\s+)+(\w+)\s*\(""")
+        val externalRe = Regex("""external\s+fun\s+(\w+)\s*\(""")
+        javaDir.walkTopDown().filter {
+            it.isFile && (it.name.endsWith(".java") || it.name.endsWith(".kt"))
+        }.forEach { f ->
+            val text = f.readText()
+            val pkg = Regex("""package\s+([\w.]+)""").find(text)?.groupValues?.get(1) ?: ""
+            val cls = f.nameWithoutExtension
+            val methods = nativeRe.findAll(text).map { it.groupValues[1] } +
+                    externalRe.findAll(text).map { it.groupValues[1] }
+            for (m in methods) {
+                val sym = "Java_" + (pkg.replace('.', '_') + "_" + cls + "_" + m)
+                        .replace("_", "_")
+                if (!cppText.contains(sym)) missing.add("$sym ($cls.$m)")
+            }
+        }
+        return missing
+    }
+
     fun compile(filesDir: File, projectRoot: File, work: File,
                 minApi: Int, log: Util.Log): Boolean {
         val srcs = sources(projectRoot)
@@ -67,6 +99,13 @@ object NativeBuild {
         if (!installed(filesDir)) {
             log.problem("[native] ada ${srcs.size} file C/C++ tapi toolchain C++ belum "
                     + "terpasang. Impor dulu di Pengaturan > Plugin > C++.")
+            return false
+        }
+        val missing = missingJni(projectRoot)
+        if (missing.isNotEmpty()) {
+            for (m in missing) log.problem("[jni] fungsi JNI hilang: $m")
+            log.problem("[jni] tambahkan fungsi JNIEXPORT itu di app/src/main/cpp, "
+                    + "atau hapus deklarasi native-nya")
             return false
         }
         val objDir = File(work, "native/obj").apply { mkdirs() }
