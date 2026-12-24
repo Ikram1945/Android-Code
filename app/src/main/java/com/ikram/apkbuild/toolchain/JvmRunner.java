@@ -120,8 +120,7 @@ public class JvmRunner {
                                   List<String> inputs, String outDir, String xmx) {
         List<String> d8Args = new ArrayList<>();
         d8Args.add("--release"); d8Args.add("--min-api"); d8Args.add(String.valueOf(minApi));
-        d8Args.add("--threads"); d8Args.add("1");
-        d8Args.add("--intermediate"); d8Args.add("--per-class");
+                d8Args.add("--intermediate"); d8Args.add("--file-per-class");
         d8Args.add("--globals-output"); d8Args.add(outDir);
         if (androidJar != null && androidJar.exists()) { d8Args.add("--lib"); d8Args.add(androidJar.getAbsolutePath()); }
         for (String c : classpath) { d8Args.add("--classpath"); d8Args.add(c); }

@@ -130,8 +130,7 @@ public class InProcessTools {
         List<String> args = new ArrayList<>();
         args.add("--release");
         args.add("--min-api"); args.add(String.valueOf(minApi));
-        args.add("--threads"); args.add("1");
-        if (androidJar != null && androidJar.exists()) { args.add("--lib"); args.add(androidJar.getAbsolutePath()); }
+                if (androidJar != null && androidJar.exists()) { args.add("--lib"); args.add(androidJar.getAbsolutePath()); }
         for (File c : classpathFiles) if (c.exists()) { args.add("--classpath"); args.add(c.getAbsolutePath()); }
         for (File i : inputs) args.add(i.getAbsolutePath());
         args.add("--output"); args.add(outDir.getAbsolutePath());
@@ -165,9 +164,8 @@ public class InProcessTools {
         List<String> args = new ArrayList<>();
         args.add("--release");
         args.add("--min-api"); args.add(String.valueOf(minApi));
-        args.add("--threads"); args.add("1");
-        args.add("--intermediate");
-        args.add("--per-class");
+                args.add("--intermediate");
+        args.add("--file-per-class");
         args.add("--globals-output"); args.add(outDir.getAbsolutePath());
         if (androidJar != null && androidJar.exists()) { args.add("--lib"); args.add(androidJar.getAbsolutePath()); }
         for (File c : classpathFiles) if (c.exists()) { args.add("--classpath"); args.add(c.getAbsolutePath()); }
@@ -206,8 +204,7 @@ public class InProcessTools {
         List<String> args = new ArrayList<>();
         args.add("--release");
         args.add("--min-api"); args.add(String.valueOf(minApi));
-        args.add("--threads"); args.add("1");
-        if (androidJar != null && androidJar.exists()) { args.add("--lib"); args.add(androidJar.getAbsolutePath()); }
+                if (androidJar != null && androidJar.exists()) { args.add("--lib"); args.add(androidJar.getAbsolutePath()); }
         for (File c : classpathFiles) if (c.exists()) { args.add("--classpath"); args.add(c.getAbsolutePath()); }
         for (File d : dexFiles) args.add(d.getAbsolutePath());
         if (!globalsFiles.isEmpty()) {
