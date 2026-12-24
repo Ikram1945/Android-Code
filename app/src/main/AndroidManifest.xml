@@ -34,6 +34,7 @@
         <activity android:name=".ModuleConfigActivity" android:exported="false"/>
         <activity android:name=".LibraryActivity" android:exported="false"/>
         <activity android:name=".SettingsActivity" android:exported="false"/>
+        <activity android:name=".PluginActivity" android:exported="false"/>
         <activity android:name=".AboutActivity" android:exported="false"/>
         <activity android:name=".GitActivity" android:exported="false"/>
         <activity android:name=".GitAccountActivity" android:exported="false"/>

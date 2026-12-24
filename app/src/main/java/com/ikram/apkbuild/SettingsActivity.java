@@ -24,6 +24,8 @@ public class SettingsActivity extends ThemedActivity {
         setContentView(binding.getRoot());
 
         binding.btnBack.setOnClickListener(v -> finish());
+        binding.rowPlugin.setOnClickListener(v -> startActivity(
+                new android.content.Intent(this, PluginActivity.class)));
 
         binding.rowSunny.setOnClickListener(v -> choose(ROW_SUNNY));
         binding.rowBlue.setOnClickListener(v -> choose(ROW_BLUE));
