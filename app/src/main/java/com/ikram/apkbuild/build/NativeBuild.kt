@@ -66,26 +66,54 @@ object NativeBuild {
      * runtime, jadi dicek sebelum compile dan dilaporkan sebagai problem.
      * Mengembalikan daftar simbol yang hilang.
      */
+    /** Mangling nama JNI sesuai spesifikasi: _ -> _1, ; -> _2, [ -> _3,
+     *  $ (class bersarang) -> _00024, non-ASCII -> _0xxxx. */
+    private fun jniMangle(s: String): String {
+        val sb = StringBuilder()
+        for (c in s) when {
+            c == '_' -> sb.append("_1")
+            c == ';' -> sb.append("_2")
+            c == '[' -> sb.append("_3")
+            c == '$' -> sb.append("_00024")
+            c.code in 0x20..0x7e -> sb.append(c)
+            else -> sb.append("_0%04x".format(c.code))
+        }
+        return sb.toString()
+    }
+
     fun missingJni(projectRoot: File): List<String> {
         val cppText = (sources(projectRoot) + headers(projectRoot))
             .joinToString("\n") { it.readText() }
+        // RegisterNatives: fungsi didaftarkan manual, namanya bebas.
+        // Method yang namanya muncul sebagai string di C++ dianggap terdaftar.
+        val registered = cppText.contains("RegisterNatives")
         val missing = ArrayList<String>()
         val javaDir = File(projectRoot, "app/src/main/java")
         if (!javaDir.isDirectory) return missing
         val nativeRe = Regex("""native\s+(?:[\w<>\[\].]+\s+)+(\w+)\s*\(""")
         val externalRe = Regex("""external\s+fun\s+(\w+)\s*\(""")
+        val classRe = Regex("""(?:class|object)\s+(\w+)""")
         javaDir.walkTopDown().filter {
             it.isFile && (it.name.endsWith(".java") || it.name.endsWith(".kt"))
         }.forEach { f ->
             val text = f.readText()
             val pkg = Regex("""package\s+([\w.]+)""").find(text)?.groupValues?.get(1) ?: ""
-            val cls = f.nameWithoutExtension
-            val methods = nativeRe.findAll(text).map { it.groupValues[1] } +
-                    externalRe.findAll(text).map { it.groupValues[1] }
-            for (m in methods) {
-                val sym = "Java_" + (pkg.replace('.', '_') + "_" + cls + "_" + m)
-                        .replace("_", "_")
-                if (!cppText.contains(sym)) missing.add("$sym ($cls.$m)")
+            // Class terluar = deklarasi class pertama; class bersarang yang
+            // memuat method native dikenali dari class terakhir sebelum method.
+            val classes = classRe.findAll(text).map { it.range.first to it.groupValues[1] }.toList()
+            val outer = classes.firstOrNull()?.second ?: f.nameWithoutExtension
+            val methods = (nativeRe.findAll(text) + externalRe.findAll(text))
+            for (hit in methods) {
+                val m = hit.groupValues[1]
+                val inner = classes.lastOrNull { it.first < hit.range.first }?.second
+                val cls = if (inner == null || inner == outer) outer else "$outer\$$inner"
+                val sym = "Java_" + jniMangle(pkg.replace('.', '/') + "/" + cls + "/" + m)
+                        .replace('/', '_')
+                val found = cppText.contains(sym) ||
+                        // Overload: simbol berakhiran __<tanda tangan>
+                        cppText.contains(sym + "__") ||
+                        (registered && cppText.contains("\"$m\""))
+                if (!found) missing.add("$sym (${cls.replace('$', '.')}.$m)")
             }
         }
         return missing
