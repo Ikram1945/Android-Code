@@ -157,7 +157,10 @@ object NativeBuild {
                     "-fPIC", "-O2",
                     // Dijalankan via linker64: clang tak bisa menebak folder
                     // resource dari path exe, jadi sebutkan eksplisit.
-                    "-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
+                    "-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
+                    // Driver clang biasanya mengeksekusi dirinya lagi untuk cc1;
+                    // lewat linker64 itu gagal diam-diam. Paksa cc1 in-process.
+                    "-fintegrated-cc1")
             if (!src.name.endsWith(".c")) cmd.add("-std=c++17")
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
@@ -172,7 +175,10 @@ object NativeBuild {
                 "-shared", "-o", so.absolutePath)
         objs.forEach { link.add(it.absolutePath) }
         link.addAll(listOf("-llog", "-landroid", "-lm"))
-        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
+        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
+                    // Driver clang biasanya mengeksekusi dirinya lagi untuk cc1;
+                    // lewat linker64 itu gagal diam-diam. Paksa cc1 in-process.
+                    "-fintegrated-cc1")
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
     }
