@@ -153,6 +153,10 @@ object NativeBuild {
                     "--target=aarch64-linux-android$minApi",
                     "--sysroot=${File(tc, "sysroot").absolutePath}",
                     "-I${File(tc, "include").absolutePath}",
+                    // Header libc++: clang Termux mencarinya di prefix Termux,
+                    // yang tak ada di sini, jadi sebutkan eksplisit.
+                    "-I${File(tc, "include/c++/v1").absolutePath}",
+                    "-v",
                     "-I${cppDir(projectRoot).absolutePath}",
                     "-fPIC", "-O2",
                     // Dijalankan via linker64: clang tak bisa menebak folder
