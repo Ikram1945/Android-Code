@@ -708,6 +708,9 @@ spinBuildIcon(false);
         menu.add(0, 4, 3, consoleOpen ? "Tutup log" : "Buka log")
                 .setIcon(consoleOpen ? R.drawable.ic_chevron_down : R.drawable.ic_chevron_right);
         menu.add(0, 6, 4, "Clean project").setIcon(R.drawable.ic_sweep_delete);
+        // Proyek C++ terdeteksi -> menu unduh/pasang library C++.
+        if (new java.io.File(proj, "app/src/main/cpp").isDirectory())
+            menu.add(0, 7, 5, "Library C++").setIcon(R.drawable.ic_library);
         menu.add(0, 5, 5, "Kembali ke beranda").setIcon(R.drawable.ic_arrow_back);
         for (int i = 0; i < menu.size(); i++) {
             android.graphics.drawable.Drawable icon = menu.getItem(i).getIcon();
@@ -730,6 +733,13 @@ spinBuildIcon(false);
                 case 3: promptLibraries(); return true;
                 case 4: toggleConsole(); return true;
                 case 6: cleanProject(); return true;
+                case 7: {
+                    android.content.Intent i = new android.content.Intent(
+                            this, NativeLibraryActivity.class);
+                    i.putExtra("project", proj.getAbsolutePath());
+                    startActivity(i);
+                    return true;
+                }
                 case 5: finish(); return true;
                 default: return false;
             }
