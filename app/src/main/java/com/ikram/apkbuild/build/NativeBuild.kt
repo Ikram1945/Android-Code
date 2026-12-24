@@ -158,6 +158,8 @@ object NativeBuild {
                     "-I${File(tc, "include").absolutePath}",
                     "-I${File(tc, "include/aarch64-linux-android").absolutePath}",
                     "-I${cppDir(projectRoot).absolutePath}",
+                    // header library pihak ketiga: taruh di cpp/include
+                    "-I${File(cppDir(projectRoot), "include").absolutePath}",
                     "-fPIC", "-O2",
                     // Dijalankan via linker64: clang tak bisa menebak folder
                     // resource dari path exe, jadi sebutkan eksplisit.
@@ -190,6 +192,12 @@ object NativeBuild {
                 "-L${File(tc, "sysroot/usr/lib/aarch64-linux-android").absolutePath}",
                 "-L${File(tc, "lib").absolutePath}")
         objs.forEach { link.add(it.absolutePath) }
+        // Library pihak ketiga di cpp/lib: .a ditautkan statis,
+        // .so ditautkan dan ikut dipaketkan ke APK.
+        val libDir = File(cppDir(projectRoot), "lib")
+        libDir.listFiles()?.sortedBy { it.name }?.forEach { f ->
+            if (f.name.endsWith(".a") || f.name.endsWith(".so")) link.add(f.absolutePath)
+        }
         link.addAll(listOf("-llog", "-landroid", "-lc++", "-lm",
                 builtins, "-l:libunwind.a", "-ldl", "-lc",
                 builtins, "-l:libunwind.a", "-ldl",
@@ -201,6 +209,9 @@ object NativeBuild {
         // salin ke jniLibs supaya ikut terpaket ke APK.
         val shared = File(tc, "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so")
         if (shared.isFile) shared.copyTo(File(outDir, "libc++_shared.so"), overwrite = true)
+        File(cppDir(projectRoot), "lib").listFiles()?.forEach { f ->
+            if (f.name.endsWith(".so")) f.copyTo(File(outDir, f.name), overwrite = true)
+        }
         return true
     }
 
