@@ -208,11 +208,15 @@ public class InProcessTools {
         for (File c : classpathFiles) if (c.exists()) { args.add("--classpath"); args.add(c.getAbsolutePath()); }
         for (File d : dexFiles) args.add(d.getAbsolutePath());
         if (!globalsFiles.isEmpty()) {
-            args.add("--merge-globals");
+            args.add("--globals");
             for (File g : globalsFiles) args.add(g.getAbsolutePath());
         }
-        File outDir = outDex.getParentFile();
-        if (outDir != null) outDir.mkdirs();
+        // D8 9.5: --output harus direktori yang SUDAH ada atau file zip.
+        // outDex di sini direktori bucket (mis. buckets/g3) -> buat dulu.
+        if (outDex.getName().endsWith(".dex")) {
+            File outDir = outDex.getParentFile();
+            if (outDir != null) outDir.mkdirs();
+        } else outDex.mkdirs();
         args.add("--output"); args.add(outDex.getAbsolutePath());
         StringBuilder msg = new StringBuilder();
         Redirect redir = redirect(msg);

@@ -69,7 +69,7 @@ public class JvmRunner {
         if (androidJar != null && androidJar.exists()) { d8Args.add("--lib"); d8Args.add(androidJar.getAbsolutePath()); }
         for (String c : classpath) { d8Args.add("--classpath"); d8Args.add(c); }
         d8Args.addAll(dexFiles);
-        if (globalsFiles != null && !globalsFiles.isEmpty()) { d8Args.add("--merge-globals"); d8Args.addAll(globalsFiles); }
+        if (globalsFiles != null && !globalsFiles.isEmpty()) { d8Args.add("--globals"); d8Args.addAll(globalsFiles); }
         d8Args.add("--output"); d8Args.add(outDir);
 
         List<String> cmd = new ArrayList<>();

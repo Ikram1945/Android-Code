@@ -175,7 +175,11 @@ object NativeBuild {
 
     private fun run(cmd: List<String>, tc: File, log: Util.Log): Boolean {
         return try {
-            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            // Android menolak exec berkas di filesDir (W^X, error=13).
+            // Jalankan lewat linker sistem: /system/bin/linker64 <clang> ...
+            val full = if (cmd.first().startsWith("/system/")) cmd
+                    else listOf("/system/bin/linker64") + cmd
+            val pb = ProcessBuilder(full).redirectErrorStream(true)
             pb.environment()["LD_LIBRARY_PATH"] = File(tc, "lib").absolutePath
             val p = pb.start()
             p.inputStream.bufferedReader().forEachLine { log.log("[native] $it") }
