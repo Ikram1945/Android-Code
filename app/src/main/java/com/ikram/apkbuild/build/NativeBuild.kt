@@ -175,10 +175,8 @@ object NativeBuild {
                 "-shared", "-o", so.absolutePath)
         objs.forEach { link.add(it.absolutePath) }
         link.addAll(listOf("-llog", "-landroid", "-lm"))
-        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
-                    // Driver clang biasanya mengeksekusi dirinya lagi untuk cc1;
-                    // lewat linker64 itu gagal diam-diam. Paksa cc1 in-process.
-                    "-fintegrated-cc1")
+        link.add("-resource-dir=${File(tc, "lib/clang/21").absolutePath}")
+        link.add("-fintegrated-cc1")
         log.log("[native] lld -> lib/arm64-v8a/${so.name}")
         return run(link, tc, log)
     }
