@@ -137,22 +137,31 @@ object NativeBuild {
                            srcs: List<File>, objDir: File, minApi: Int,
                            log: Util.Log): File? {
         val includes = LinkedHashSet<String>()
+        val macroIncludes = HashSet<String>()
         val re = Regex("""^\s*#include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE)
         for (src in srcs) if (!src.name.endsWith(".c")) {
             // Hanya include sebelum #define/#ifdef pertama: header pola
             // implementation-macro (stb_image, fmt header-only) harus
             // ter-include bersama macro-nya, bukan dipaksa lewat PCH.
+            var afterDefine = false
             for (line in src.readLines()) {
                 val t = line.trim()
                 if (t.startsWith("#define") || t.startsWith("#ifdef")
-                        || t.startsWith("#ifndef") || t.startsWith("#if ")) break
-                re.find(line)?.let { includes.add(it.value.trim()) }
+                        || t.startsWith("#ifndef") || t.startsWith("#if "))
+                    afterDefine = true
+                re.find(line)?.let {
+                    if (afterDefine) macroIncludes.add(it.value.trim())
+                    else includes.add(it.value.trim())
+                }
             }
         }
+        // Include yang di file mana pun bergantung macro dikeluarkan dari
+        // PCH untuk semua file (pola stb dua file).
+        includes.removeAll(macroIncludes)
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
         val stamp = File(objDir, "pch.hash")
-        val fp = hashOf(headers(projectRoot)) + includes.joinToString()
+        val fp = hashOf(headers(projectRoot)) + includes.joinToString() + "|api$minApi"
         if (pchFile.isFile && stamp.isFile && stamp.readText() == fp) return pchFile
         val header = File(objDir, "pch.h")
         header.writeText(includes.joinToString("\n") + "\n")
@@ -197,7 +206,7 @@ object NativeBuild {
             // semua header proyek, dicatat di samping .o. Cocok = lewati,
             // bukan sekadar membandingkan waktu file.
             val stamp = File(objDir, src.nameWithoutExtension + ".hash")
-            val fp = hashOf(listOf(src) + headers(projectRoot))
+            val fp = hashOf(listOf(src) + headers(projectRoot)) + "|api$minApi"
             if (obj.isFile && stamp.isFile && stamp.readText() == fp) continue
             val cmd = arrayListOf(clang,
                     "--target=aarch64-linux-android$minApi",
@@ -226,7 +235,9 @@ object NativeBuild {
             }
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
-            if (!run(cmd, tc, log)) {
+            // Percobaan dengan PCH senyap: problem hanya dicatat kalau
+            // hasil akhir gagal, error asli tidak tercetak dua kali.
+            if (!run(cmd, tc, log, quiet = cmd.contains("-include-pch"))) {
                 // PCH tidak boleh menggagalkan build: ulangi sekali tanpa PCH.
                 val i = cmd.indexOf("-include-pch")
                 if (i < 0) return false
@@ -278,7 +289,8 @@ object NativeBuild {
         return true
     }
 
-    private fun run(cmd: List<String>, tc: File, log: Util.Log): Boolean {
+    private fun run(cmd: List<String>, tc: File, log: Util.Log,
+                    quiet: Boolean = false): Boolean {
         return try {
             // Android menolak exec berkas di filesDir (W^X, error=13).
             // Jalankan lewat linker sistem: /system/bin/linker64 <clang> ...
@@ -287,13 +299,14 @@ object NativeBuild {
             val pb = ProcessBuilder(full).redirectErrorStream(true)
             pb.environment()["LD_LIBRARY_PATH"] = File(tc, "lib").absolutePath
             val p = pb.start()
-            p.inputStream.bufferedReader().forEachLine { log.log("[native] $it") }
+            p.inputStream.bufferedReader().forEachLine {
+                if (!quiet) log.log("[native] $it") }
             val code = p.waitFor()
-            if (code != 0) log.problem("[native] gagal (exit=$code): "
+            if (code != 0 && !quiet) log.problem("[native] gagal (exit=$code): "
                     + full.joinToString(" "))
             code == 0
         } catch (e: Exception) {
-            log.problem("[native] tidak bisa menjalankan clang: ${e.message}")
+            if (!quiet) log.problem("[native] tidak bisa menjalankan clang: ${e.message}")
             false
         }
     }
