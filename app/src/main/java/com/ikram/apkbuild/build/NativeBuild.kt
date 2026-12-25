@@ -138,8 +138,17 @@ object NativeBuild {
                            log: Util.Log): File? {
         val includes = LinkedHashSet<String>()
         val re = Regex("""^\s*#include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE)
-        for (src in srcs) if (!src.name.endsWith(".c"))
-            re.findAll(src.readText()).forEach { includes.add(it.value.trim()) }
+        for (src in srcs) if (!src.name.endsWith(".c")) {
+            // Hanya include sebelum #define/#ifdef pertama: header pola
+            // implementation-macro (stb_image, fmt header-only) harus
+            // ter-include bersama macro-nya, bukan dipaksa lewat PCH.
+            for (line in src.readLines()) {
+                val t = line.trim()
+                if (t.startsWith("#define") || t.startsWith("#ifdef")
+                        || t.startsWith("#ifndef") || t.startsWith("#if ")) break
+                re.find(line)?.let { includes.add(it.value.trim()) }
+            }
+        }
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
         val stamp = File(objDir, "pch.hash")
@@ -211,11 +220,20 @@ object NativeBuild {
             if (!src.name.endsWith(".c")) {
                 cmd.add("-std=c++17")
                 cmd.add("-Wno-nullability-completeness")
-                if (pch != null) cmd.add("-include-pch=${pch.absolutePath}")
+                // clang maunya dua argumen terpisah; bentuk -include-pch=<path>
+                // dibaca sebagai -include file bernama -pch=<path>.
+                if (pch != null) { cmd.add("-include-pch"); cmd.add(pch.absolutePath) }
             }
             cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
             log.log("[native] clang ${src.name}")
-            if (!run(cmd, tc, log)) return false
+            if (!run(cmd, tc, log)) {
+                // PCH tidak boleh menggagalkan build: ulangi sekali tanpa PCH.
+                val i = cmd.indexOf("-include-pch")
+                if (i < 0) return false
+                log.log("[native] compile dengan PCH gagal, ulangi tanpa PCH")
+                cmd.removeAt(i + 1); cmd.removeAt(i)
+                if (!run(cmd, tc, log)) return false
+            }
             stamp.writeText(fp)
         }
         val so = File(outDir, "lib${libName(projectRoot)}.so")
