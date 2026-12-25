@@ -150,14 +150,21 @@ object NativeBuild {
                         || t.startsWith("#ifndef") || t.startsWith("#if "))
                     afterDefine = true
                 re.find(line)?.let {
-                    if (afterDefine) macroIncludes.add(it.value.trim())
+                    // Kunci dinormalisasi jadi nama header saja:
+                    // <stb_image.h> dan "stb_image.h" dianggap sama.
+                    val key = it.value.substringAfter('<').substringAfter('"')
+                        .substringBefore('>').substringBefore('"').trim()
+                    if (afterDefine) macroIncludes.add(key)
                     else includes.add(it.value.trim())
                 }
             }
         }
         // Include yang di file mana pun bergantung macro dikeluarkan dari
         // PCH untuk semua file (pola stb dua file).
-        includes.removeAll(macroIncludes)
+        includes.removeAll { inc ->
+            inc.substringAfter('<').substringAfter('"')
+                .substringBefore('>').substringBefore('"').trim() in macroIncludes
+        }
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
         val stamp = File(objDir, "pch.hash")
@@ -169,7 +176,7 @@ object NativeBuild {
         cmd.addAll(listOf("-x", "c++-header", header.absolutePath,
                 "-o", pchFile.absolutePath))
         log.log("[native] prakompilasi header (PCH, ${includes.size} include)")
-        if (!run(cmd, tc, log)) { pchFile.delete(); return null }
+        if (!run(cmd, tc, log, quiet = true)) { pchFile.delete(); return null }
         stamp.writeText(fp)
         return pchFile
     }
