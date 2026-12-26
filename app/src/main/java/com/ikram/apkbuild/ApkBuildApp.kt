@@ -11,14 +11,12 @@ import java.util.Locale
 import kotlin.system.exitProcess
 
 /**
- * Titik masuk aplikasi: mulai log penuh sejak APK dibuka dan pasang
- * penangkap crash. Saat crash, laporan disimpan dan pengguna diarahkan
+ * Titik masuk aplikasi: pasang penangkap crash. Saat crash, laporan disimpan dan pengguna diarahkan
  * ke menu Error Log (CrashActivity, meniru layar crash ACS).
  */
 class ApkBuildApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        AppLog.init(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -32,8 +30,6 @@ class ApkBuildApp : Application() {
                     append("\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
                     append("\nThread: ${thread.name}\n\n")
                     append(sw.toString())
-                    append("\n\n--- log penuh sesi ini ---\n")
-                    append(AppLog.fullText())
                 }
                 AppLog.writeCrash(this, report)
                 startActivity(Intent(this, CrashActivity::class.java).apply {

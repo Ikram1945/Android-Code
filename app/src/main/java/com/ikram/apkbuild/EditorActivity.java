@@ -818,7 +818,6 @@ spinBuildIcon(false);
     @Override public void log(String msg) { appendLog(msg); }
     @Override public void problem(String msg0) {
         String msg = AppLog.sanitize(msg0);
-        AppLog.add("[!] " + msg);
         // Tulis ke KEDUA buffer: sebelumnya hanya errBuf, jadi tab log (logBuf) berhenti mendadak
         // tanpa pesan - urutan kejadian hilang dan penyebab error tak terlihat di console.
         logBuf.append("[!] ").append(msg).append(0x0A);
@@ -846,7 +845,6 @@ spinBuildIcon(false);
 
     private void appendLog(final String s0) {
         String s = AppLog.sanitize(s0);
-        AppLog.add(s);
         logBuf.append(s).append('\n');
         if (!s.trim().isEmpty()) lastLogLine = s;
         scheduleLogUi();

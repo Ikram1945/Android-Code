@@ -7,7 +7,7 @@ import com.ikram.apkbuild.databinding.ActivityDebuggerBinding
 
 /**
  * Menu Debugger berpassword: hanya yang tahu password bisa mengaktifkan
- * rincian log penuh di konsol dan membaca log penuh sejak APK dibuka.
+ * rincian log penuh di konsol.
  * Pertama kali dibuka, password dibuat di sini.
  */
 class DebuggerActivity : ThemedActivity() {
@@ -26,10 +26,7 @@ class DebuggerActivity : ThemedActivity() {
         binding.btnUnlock.setOnClickListener { unlock() }
         binding.switchDetailedLog.setOnCheckedChangeListener { _, checked ->
             AppSettings.setDetailedLog(this, checked)
-            AppLog.add("[debugger] rincian log penuh " + if (checked) "ON" else "OFF")
         }
-        binding.btnRefreshLog.setOnClickListener { showLog() }
-        binding.btnClearLog.setOnClickListener { AppLog.clear(); showLog() }
     }
 
     private fun unlock() {
@@ -48,10 +45,5 @@ class DebuggerActivity : ThemedActivity() {
         binding.panelPassword.visibility = View.GONE
         binding.panelDebug.visibility = View.VISIBLE
         binding.switchDetailedLog.isChecked = AppSettings.detailedLog(this)
-        showLog()
-    }
-
-    private fun showLog() {
-        binding.txtFullLog.text = AppLog.fullText()
     }
 }
