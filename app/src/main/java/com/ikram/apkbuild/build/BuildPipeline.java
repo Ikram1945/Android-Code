@@ -792,6 +792,7 @@ public class BuildPipeline {
                     for (File f : NativeBuild.INSTANCE.headers(projectRoot))
                         sb.append(f.getName()).append(':').appendCachedHash(f).append('|');
                     sb.append("api:").append(minApi);
+                    sb.append(NativeBuild.INSTANCE.fingerprintExtra(ctx.getFilesDir(), projectRoot));
                     return sb.hash();
                 }
                 public String outputFp() {

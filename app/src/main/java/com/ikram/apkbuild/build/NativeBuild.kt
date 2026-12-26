@@ -50,6 +50,19 @@ object NativeBuild {
         return File(d, "bin/clang-21").exists() && File(d, "bin/lld").exists()
     }
 
+    /** Bagian fingerprint di luar sumber/header: library cpp/lib, nama
+     *  nativeLib, dan penanda toolchain (ukuran+mtime clang). Mengganti
+     *  libfoo.a / nativeLib / toolchain harus memicu compileNative ulang. */
+    fun fingerprintExtra(filesDir: File, projectRoot: File): String {
+        val libDir = File(cppDir(projectRoot), "lib")
+        val libs = if (libDir.isDirectory)
+            libDir.walkTopDown().filter { it.isFile }
+                .sortedBy { it.absolutePath }.toList() else emptyList()
+        val clang = File(toolchainDir(filesDir), "bin/clang-21")
+        return hashOf(libs) + "|" + libName(projectRoot) + "|tc" +
+                clang.length() + ":" + clang.lastModified()
+    }
+
     private fun libName(projectRoot: File): String {
         val toml = File(projectRoot, "app/module.toml")
         if (toml.isFile) {
@@ -133,7 +146,7 @@ object NativeBuild {
             "-fintegrated-cc1")
 
     /** Prakompilasi header bersama; null kalau tak ada include / gagal (fallback biasa). */
-    private fun preparePch(tc: File, clang: String, projectRoot: File,
+    private fun preparePch(tc: File, clang: String, projectRoot: File, tcMarker: String,
                            srcs: List<File>, objDir: File, minApi: Int,
                            log: Util.Log): File? {
         val includes = LinkedHashSet<String>()
@@ -144,8 +157,18 @@ object NativeBuild {
             // implementation-macro (stb_image, fmt header-only) harus
             // ter-include bersama macro-nya, bukan dipaksa lewat PCH.
             var afterDefine = false
+            var braceDepth = 0
+            var inExternOrNs = false
             for (line in src.readLines()) {
                 val t = line.trim()
+                // Include di dalam extern "C" { } / namespace { } tidak boleh
+                // dipaksa lewat PCH: deklarasinya jadi mangled C++.
+                if (t.startsWith("extern") || t.startsWith("namespace"))
+                    inExternOrNs = true
+                if (inExternOrNs) {
+                    braceDepth += t.count { it == '{' } - t.count { it == '}' }
+                    if (braceDepth <= 0 && t.contains('}')) inExternOrNs = false
+                }
                 val directive = t.removePrefix("#").trimStart()
                 if (directive.startsWith("define") || directive.startsWith("ifdef")
                         || directive.startsWith("ifndef") || directive.startsWith("if "))
@@ -156,7 +179,7 @@ object NativeBuild {
                     val key = it.value.substringAfter('<').substringAfter('"')
                         .substringBefore('>').substringBefore('"').trim()
                         .substringAfterLast('/')
-                    if (afterDefine) macroIncludes.add(key)
+                    if (afterDefine || inExternOrNs) macroIncludes.add(key)
                     else includes.add(it.value.trim())
                 }
             }
@@ -171,7 +194,7 @@ object NativeBuild {
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
         val stamp = File(objDir, "pch.hash")
-        val fp = hashOf(headers(projectRoot)) + includes.joinToString() + "|api$minApi"
+        val fp = hashOf(headers(projectRoot)) + includes.joinToString() + "|api$minApi" + tcMarker
         if (pchFile.isFile && stamp.isFile && stamp.readText() == fp) return pchFile
         val header = File(objDir, "pch.h")
         header.writeText(includes.joinToString("\n") + "\n")
@@ -207,20 +230,22 @@ object NativeBuild {
         // PCH otomatis: semua #include dari sumber C++ dikumpulkan dan
         // diprakompilasi sekali (cache by hash). Header berat seperti Boost
         // tidak di-parse ulang di tiap file/build.
-        val pch = preparePch(tc, clang, projectRoot, srcs, objDir, minApi, log)
+        val pch = preparePch(tc, clang, projectRoot, fingerprintExtra(filesDir, projectRoot), srcs, objDir, minApi, log)
         val objs = ArrayList<File>()
         for (src in srcs) {
             // Nama .o dari path relatif: a/util.cpp dan b/util.cpp tidak
             // saling menimpa, foo.c dan foo.cpp juga terpisah.
-            val relName = src.relativeTo(cppDir(projectRoot)).path
-                .replace('/', '_').replace('\\', '_')
+            val relPath = src.relativeTo(cppDir(projectRoot)).path
+            val relName = relPath.replace('/', '_').replace('\\', '_') + "-" +
+                    hashOf(listOf(File(relPath))).substring(0, 8)
             val obj = File(objDir, "$relName.o")
             objs.add(obj)
             // Cache ala graf tugas CodeAssist: fingerprint hash isi sumber +
             // semua header proyek, dicatat di samping .o. Cocok = lewati,
             // bukan sekadar membandingkan waktu file.
             val stamp = File(objDir, "$relName.hash")
-            val fp = hashOf(listOf(src) + headers(projectRoot)) + "|api$minApi"
+            val fp = hashOf(listOf(src) + headers(projectRoot)) + "|api$minApi" +
+                    fingerprintExtra(filesDir, projectRoot)
             if (obj.isFile && stamp.isFile && stamp.readText() == fp) continue
             val cmd = arrayListOf(clang,
                     "--target=aarch64-linux-android$minApi",
