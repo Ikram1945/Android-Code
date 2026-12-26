@@ -1,5 +1,7 @@
 package com.ikram.apkbuild
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
@@ -13,6 +15,10 @@ class AboutActivity : ThemedActivity() {
 
         findViewById<Button>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<TextView>(R.id.txtVersion).text = "Versi " + appVersion()
+        findViewById<Button>(R.id.btnWhatsApp).setOnClickListener {
+            startActivity(Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://wa.me/6283897503120")))
+        }
     }
 
     /** versionName dari PackageInfo; fallback "?" bila tak terbaca. */
