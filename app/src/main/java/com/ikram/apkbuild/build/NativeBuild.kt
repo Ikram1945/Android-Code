@@ -138,7 +138,7 @@ object NativeBuild {
                            log: Util.Log): File? {
         val includes = LinkedHashSet<String>()
         val macroIncludes = HashSet<String>()
-        val re = Regex("""^\s*#include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE)
+        val re = Regex("""^\s*#\s*include\s*[<"][^>"]+[>"]""", RegexOption.MULTILINE)
         for (src in srcs) if (!src.name.endsWith(".c")) {
             // Hanya include sebelum #define/#ifdef pertama: header pola
             // implementation-macro (stb_image, fmt header-only) harus
@@ -146,14 +146,16 @@ object NativeBuild {
             var afterDefine = false
             for (line in src.readLines()) {
                 val t = line.trim()
-                if (t.startsWith("#define") || t.startsWith("#ifdef")
-                        || t.startsWith("#ifndef") || t.startsWith("#if "))
+                val directive = t.removePrefix("#").trimStart()
+                if (directive.startsWith("define") || directive.startsWith("ifdef")
+                        || directive.startsWith("ifndef") || directive.startsWith("if "))
                     afterDefine = true
                 re.find(line)?.let {
                     // Kunci dinormalisasi jadi nama header saja:
                     // <stb_image.h> dan "stb_image.h" dianggap sama.
                     val key = it.value.substringAfter('<').substringAfter('"')
                         .substringBefore('>').substringBefore('"').trim()
+                        .substringAfterLast('/')
                     if (afterDefine) macroIncludes.add(key)
                     else includes.add(it.value.trim())
                 }
@@ -163,7 +165,8 @@ object NativeBuild {
         // PCH untuk semua file (pola stb dua file).
         includes.removeAll { inc ->
             inc.substringAfter('<').substringAfter('"')
-                .substringBefore('>').substringBefore('"').trim() in macroIncludes
+                .substringBefore('>').substringBefore('"').trim()
+                .substringAfterLast('/') in macroIncludes
         }
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
@@ -207,12 +210,16 @@ object NativeBuild {
         val pch = preparePch(tc, clang, projectRoot, srcs, objDir, minApi, log)
         val objs = ArrayList<File>()
         for (src in srcs) {
-            val obj = File(objDir, src.nameWithoutExtension + ".o")
+            // Nama .o dari path relatif: a/util.cpp dan b/util.cpp tidak
+            // saling menimpa, foo.c dan foo.cpp juga terpisah.
+            val relName = src.relativeTo(cppDir(projectRoot)).path
+                .replace('/', '_').replace('\\', '_')
+            val obj = File(objDir, "$relName.o")
             objs.add(obj)
             // Cache ala graf tugas CodeAssist: fingerprint hash isi sumber +
             // semua header proyek, dicatat di samping .o. Cocok = lewati,
             // bukan sekadar membandingkan waktu file.
-            val stamp = File(objDir, src.nameWithoutExtension + ".hash")
+            val stamp = File(objDir, "$relName.hash")
             val fp = hashOf(listOf(src) + headers(projectRoot)) + "|api$minApi"
             if (obj.isFile && stamp.isFile && stamp.readText() == fp) continue
             val cmd = arrayListOf(clang,
