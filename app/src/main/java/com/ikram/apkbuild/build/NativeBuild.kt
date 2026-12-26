@@ -35,13 +35,14 @@ object NativeBuild {
         if (!dir.isDirectory) return emptyList()
         return dir.walkTopDown()
             .filter { it.isFile && (it.name.endsWith(".h") || it.name.endsWith(".hpp")
-                    || it.name.endsWith(".hh")) }
+                    || it.name.endsWith(".hh") || it.name.endsWith(".hxx")
+                    || it.name.endsWith(".inl") || it.name.endsWith(".tpp")) }
             .sortedBy { it.absolutePath }.toList()
     }
 
     private fun hashOf(files: List<File>): String {
         val md = java.security.MessageDigest.getInstance("SHA-256")
-        for (f in files) { md.update(f.name.toByteArray()); md.update(f.readBytes()) }
+        for (f in files) { md.update(f.path.toByteArray()); md.update(f.readBytes()) }
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
@@ -59,8 +60,19 @@ object NativeBuild {
             libDir.walkTopDown().filter { it.isFile }
                 .sortedBy { it.absolutePath }.toList() else emptyList()
         val clang = File(toolchainDir(filesDir), "bin/clang-21")
-        return hashOf(libs) + "|" + libName(projectRoot) + "|tc" +
+        return hashOf(libs) + "|" + libName(projectRoot) + "|O" + optLevel(projectRoot) + "|tc" +
                 clang.length() + ":" + clang.lastModified()
+    }
+
+    /** Level optimasi native: kunci nativeOpt di module.toml (0/1/2/s),
+     *  default 2. O0/O1 jauh lebih cepat compile untuk build harian. */
+    private fun optLevel(projectRoot: File): String {
+        val toml = File(projectRoot, "app/module.toml")
+        if (toml.isFile) {
+            val m = Regex("nativeOpt\\s*=\\s*\"(0|1|2|s)\"").find(toml.readText())
+            if (m != null) return m.groupValues[1]
+        }
+        return "2"
     }
 
     private fun libName(projectRoot: File): String {
@@ -141,12 +153,13 @@ object NativeBuild {
             "-I${File(tc, "include/aarch64-linux-android").absolutePath}",
             "-I${cppDir(projectRoot).absolutePath}",
             "-I${File(cppDir(projectRoot), "include").absolutePath}",
-            "-fPIC", "-O2", "-std=c++17", "-Wno-nullability-completeness",
+            "-fPIC", "-O${optLevel(projectRoot)}", "-std=c++17", "-Wno-nullability-completeness",
             "-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
             "-fintegrated-cc1")
 
     /** Prakompilasi header bersama; null kalau tak ada include / gagal (fallback biasa). */
     private fun preparePch(tc: File, clang: String, projectRoot: File, tcMarker: String,
+                           headerHash: String,
                            srcs: List<File>, objDir: File, minApi: Int,
                            log: Util.Log): File? {
         val includes = LinkedHashSet<String>()
@@ -194,7 +207,7 @@ object NativeBuild {
         if (includes.isEmpty()) return null
         val pchFile = File(objDir, "pch.pch")
         val stamp = File(objDir, "pch.hash")
-        val fp = hashOf(headers(projectRoot)) + includes.joinToString() + "|api$minApi" + tcMarker
+        val fp = headerHash + includes.joinToString() + "|api$minApi" + tcMarker
         if (pchFile.isFile && stamp.isFile && stamp.readText() == fp) return pchFile
         val header = File(objDir, "pch.h")
         header.writeText(includes.joinToString("\n") + "\n")
@@ -230,7 +243,9 @@ object NativeBuild {
         // PCH otomatis: semua #include dari sumber C++ dikumpulkan dan
         // diprakompilasi sekali (cache by hash). Header berat seperti Boost
         // tidak di-parse ulang di tiap file/build.
-        val pch = preparePch(tc, clang, projectRoot, fingerprintExtra(filesDir, projectRoot), srcs, objDir, minApi, log)
+        val extra = fingerprintExtra(filesDir, projectRoot)
+        val headerHash = hashOf(headers(projectRoot))
+        val pch = preparePch(tc, clang, projectRoot, extra, headerHash, srcs, objDir, minApi, log)
         val objs = ArrayList<File>()
         for (src in srcs) {
             // Nama .o dari path relatif: a/util.cpp dan b/util.cpp tidak
@@ -244,8 +259,7 @@ object NativeBuild {
             // semua header proyek, dicatat di samping .o. Cocok = lewati,
             // bukan sekadar membandingkan waktu file.
             val stamp = File(objDir, "$relName.hash")
-            val fp = hashOf(listOf(src) + headers(projectRoot)) + "|api$minApi" +
-                    fingerprintExtra(filesDir, projectRoot)
+            val fp = hashOf(listOf(src)) + headerHash + "|api$minApi" + extra
             if (obj.isFile && stamp.isFile && stamp.readText() == fp) continue
             val cmd = arrayListOf(clang,
                     "--target=aarch64-linux-android$minApi",
@@ -258,7 +272,7 @@ object NativeBuild {
                     "-I${cppDir(projectRoot).absolutePath}",
                     // header library pihak ketiga: taruh di cpp/include
                     "-I${File(cppDir(projectRoot), "include").absolutePath}",
-                    "-fPIC", "-O2",
+                    "-fPIC", "-O${optLevel(projectRoot)}",
                     // Dijalankan via linker64: clang tak bisa menebak folder
                     // resource dari path exe, jadi sebutkan eksplisit.
                     "-resource-dir=${File(tc, "lib/clang/21").absolutePath}",
@@ -272,18 +286,21 @@ object NativeBuild {
                 // dibaca sebagai -include file bernama -pch=<path>.
                 if (pch != null) { cmd.add("-include-pch"); cmd.add(pch.absolutePath) }
             }
-            cmd.addAll(listOf("-c", src.absolutePath, "-o", obj.absolutePath))
+            val objTmp = File(objDir, "$relName.o.tmp")
+            cmd.addAll(listOf("-c", src.absolutePath, "-o", objTmp.absolutePath))
             log.log("[native] clang ${src.name}")
             // Percobaan dengan PCH senyap: problem hanya dicatat kalau
             // hasil akhir gagal, error asli tidak tercetak dua kali.
             if (!run(cmd, tc, log, quiet = cmd.contains("-include-pch"))) {
                 // PCH tidak boleh menggagalkan build: ulangi sekali tanpa PCH.
                 val i = cmd.indexOf("-include-pch")
-                if (i < 0) return false
+                if (i < 0) { objTmp.delete(); return false }
                 log.log("[native] compile dengan PCH gagal, ulangi tanpa PCH")
                 cmd.removeAt(i + 1); cmd.removeAt(i)
-                if (!run(cmd, tc, log)) return false
+                if (!run(cmd, tc, log)) { objTmp.delete(); return false }
             }
+            // Rename atomik: .o setengah jadi tak pernah dianggap cache sah.
+            obj.delete(); objTmp.renameTo(obj)
             stamp.writeText(fp)
         }
         val so = File(outDir, "lib${libName(projectRoot)}.so")
@@ -299,6 +316,7 @@ object NativeBuild {
                 "-flavor", "gnu", "-EL", "--fix-cortex-a53-843419",
                 "-z", "now", "-z", "relro", "-z", "max-page-size=16384",
                 "--hash-style=gnu", "--eh-frame-hdr", "-m", "aarch64linux",
+                "--strip-all",
                 "-shared", "-o", so.absolutePath,
                 File(sysLib, "crtbegin_so.o").absolutePath,
                 "-L${sysLib.absolutePath}",
@@ -325,6 +343,14 @@ object NativeBuild {
         File(cppDir(projectRoot), "lib").listFiles()?.forEach { f ->
             if (f.name.endsWith(".so")) f.copyTo(File(outDir, f.name), overwrite = true)
         }
+        // Buang .so basi (nativeLib diganti / library dihapus) supaya
+        // tidak ikut terpaket ke APK.
+        val expected = HashSet<String>()
+        expected.add(so.name); expected.add("libc++_shared.so")
+        File(cppDir(projectRoot), "lib").listFiles()?.forEach {
+            if (it.name.endsWith(".so")) expected.add(it.name) }
+        outDir.listFiles()?.forEach {
+            if (it.name.endsWith(".so") && it.name !in expected) it.delete() }
         return true
     }
 
