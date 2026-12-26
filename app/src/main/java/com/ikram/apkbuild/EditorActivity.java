@@ -105,8 +105,23 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         setupTabs();
         editor = binding.editor;
 
-        TextMateLanguages.ensure(this);   // grammar kotlin/xml/java (assets textmate)
+        // Grammar TextMate dimuat di latar: parse grammar di UI thread membuat
+        // proyek terasa lag beberapa detik sebelum terbuka. Editor tampil dulu
+        // dengan skema biasa, warna TextMate menyusul begitu grammar siap.
         setupEditor();
+        new Thread(() -> {
+            TextMateLanguages.ensure(this);
+            runOnUiThread(() -> {
+                if (binding == null) return;
+                try {
+                    ThemeModel tm = TextMateLanguages.currentTheme();
+                    if (tm != null) editor.setColorScheme(
+                            TextMateColorScheme.create(ThemeRegistry.getInstance(), tm));
+                } catch (Throwable ignored) {}
+                if (activeIndex >= 0 && activeIndex < openPaths.size())
+                    editor.setEditorLanguage(languageFor(openPaths.get(activeIndex)));
+            });
+        }).start();
 
         binding.tabLog.setOnClickListener(v -> selectTab(false));
         binding.tabProblem.setOnClickListener(v -> selectTab(true));
@@ -120,7 +135,11 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         // ExpandableListView tidak dipakai lagi: folder boleh di kedalaman berapa pun.
         // Klik folder = toggle di adapter (rebuild), klik file = buka.
         fileAdapter.setOnFileLongClick((f, isDir, depth) -> promptFileMenu(f, isDir));
-        refreshFileList();
+        // Daftar berkas + tab dipulihkan setelah frame pertama tampil.
+        binding.getRoot().post(() -> {
+            if (binding == null) return;
+            refreshFileList();
+        });
 
         binding.btnFolder.setOnClickListener(v -> openFolderBrowser());
         binding.btnTreeSearch.setOnClickListener(v -> {
@@ -156,7 +175,10 @@ public class EditorActivity extends ThemedActivity implements Util.Log {
         binding.editorProgress.setVisibility(View.VISIBLE);
 
         showEmpty(true);
-        restoreTabs();
+        binding.getRoot().post(() -> {
+            if (binding == null) return;
+            restoreTabs();
+        });
 
         setupConsoleSheet();
 
@@ -621,7 +643,7 @@ spinBuildIcon(false);
         t.setPriority(Thread.MIN_PRIORITY);
         // Beri UI waktu tampil dulu sebelum pemanasan berat mulai.
         new android.os.Handler(android.os.Looper.getMainLooper())
-                .postDelayed(() -> { if (binding != null) t.start(); }, 600);
+                .postDelayed(() -> { if (binding != null) t.start(); }, 2500);
         indexingThread = t;
     }
 
