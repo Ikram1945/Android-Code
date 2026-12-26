@@ -62,7 +62,7 @@ public final class AppSettings {
 
     /** Log konsol rinci (true) atau ringkas tahap penting saja (false). */
     public static boolean detailedLog(Context c) {
-        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DETAILED_LOG, true);
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DETAILED_LOG, false);
     }
 
     public static void setDetailedLog(Context c, boolean v) {

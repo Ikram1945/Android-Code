@@ -894,9 +894,9 @@ public class BuildPipeline {
                         new StageRunner(work, log).sanitizeName(failedStage) + ".fp");
                 if (mark.exists()) mark.delete();
                 log.problem("[clean] build gagal di \"" + failedStage
-                        + "\" -> buang output.apk, .fingerprint, catatan stage itu. Cache lain DIPERTAHANKAN (ala CodeAssist).");
+                        + "\" -> buang output.apk, .fingerprint, catatan stage itu. Cache lain DIPERTAHANKAN.");
             } else {
-                log.problem("[clean] build gagal -> buang output.apk + .fingerprint. Cache lain DIPERTAHANKAN (ala CodeAssist).");
+                log.problem("[clean] build gagal -> buang output.apk + .fingerprint. Cache lain DIPERTAHANKAN.");
             }
             return false;
         }

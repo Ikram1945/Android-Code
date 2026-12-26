@@ -58,7 +58,13 @@ public class MainActivity extends ThemedActivity {
         refreshList();
     }
 
-    @Override protected void onResume() { super.onResume(); refreshList(); }
+    @Override protected void onResume() {
+        super.onResume();
+        // Perangkat baru: folder Ikram dibuat otomatis; diulang di onResume
+        // karena izin penyimpanan baru diberikan setelah kembali dari Settings.
+        if (projectsRoot != null && !projectsRoot.exists()) projectsRoot.mkdirs();
+        refreshList();
+    }
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);

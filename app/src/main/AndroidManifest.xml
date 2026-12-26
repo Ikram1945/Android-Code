@@ -11,6 +11,7 @@
         tools:ignore="ScopedStorage"/>
 
     <application
+        android:name=".ApkBuildApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -34,6 +35,8 @@
         <activity android:name=".ModuleConfigActivity" android:exported="false"/>
         <activity android:name=".LibraryActivity" android:exported="false"/>
         <activity android:name=".SettingsActivity" android:exported="false"/>
+        <activity android:name=".DebuggerActivity" android:exported="false"/>
+        <activity android:name=".CrashActivity" android:exported="false"/>
         <activity android:name=".PluginActivity" android:exported="false"/>
         <activity android:name=".NativeLibraryActivity" android:exported="false"/>
         <activity android:name=".AboutActivity" android:exported="false"/>
