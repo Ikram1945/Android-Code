@@ -10,31 +10,21 @@ import java.security.MessageDigest
  * lewat menu Debugger berpassword.
  */
 object AppLog {
-    private const val PREFS = "apkbuild_app"
-    private const val KEY_PW_HASH = "debugger_pw_hash"
 
     /** Bersihkan kata yang tidak boleh tampil di log pengguna. */
     @JvmStatic
     fun sanitize(s: String): String =
         s.replace(Regex("(?i)codeassist"), "Android-Code")
 
-    // ---- password debugger (hash SHA-256, bukan teks asli) ----
-    private fun hash(pw: String): String =
-        MessageDigest.getInstance("SHA-256").digest(pw.toByteArray())
+    // ---- password debugger (tertanam, hanya hash-nya) ----
+    private const val DEBUGGER_PW_HASH =
+        "9b7f54d3ab101d4ad1977d5fcb255e83eba9c49161d2103b1f8cfebaea4b964e"
+
+    fun checkPassword(ctx: Context, pw: String): Boolean = sha256(pw) == DEBUGGER_PW_HASH
+
+    private fun sha256(s: String): String =
+        MessageDigest.getInstance("SHA-256").digest(s.toByteArray())
             .joinToString("") { "%02x".format(it) }
-
-    fun hasPassword(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PW_HASH, null) != null
-
-    fun setPassword(ctx: Context, pw: String) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_PW_HASH, hash(pw)).apply()
-    }
-
-    fun checkPassword(ctx: Context, pw: String): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_PW_HASH, null) == hash(pw)
 
     // ---- crash ----
     fun crashFile(ctx: Context): File =

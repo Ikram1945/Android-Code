@@ -29,6 +29,8 @@ import java.io.InputStream;
 public final class TextMateLanguages {
     private static final String TAG = "TextMate";
     private static volatile boolean initialized = false;
+    private static volatile boolean cppRegistered = false;
+    private static volatile File assetsDir;
     private static volatile GrammarRegistry grammarRegistry;
     private static volatile ThemeRegistry themeRegistry;
     private static volatile ThemeModel themeModel;
@@ -52,7 +54,7 @@ public final class TextMateLanguages {
             register(ctx, dir, "kotlin", "source.kotlin", "Kotlin.tmLanguage", "language-configuration.json");
             register(ctx, dir, "xml", "text.xml", "xml.tmLanguage.json", "language-configuration.json");
             register(ctx, dir, "java", "source.java", "java.tmLanguage.json", "language-configuration.json");
-            register(ctx, dir, "cpp", "source.cpp", "cpp.tmLanguage.json", "language-configuration.json");
+            assetsDir = dir;
             initialized = true;
         } catch (Throwable t) {
             Log.w(TAG, "init gagal: " + t);
@@ -62,8 +64,35 @@ public final class TextMateLanguages {
     /** Salin assets/textmate -> filesDir/textmate sekali (biar IGrammarSource.fromFile jalan). */
     private static File copyAssets(Context ctx) {
         File dir = new File(ctx.getFilesDir(), "textmate");
-        copyDir(ctx, "textmate", dir);
+        // Salin ulang hanya bila APK berubah (versi/waktu update); membuka
+        // proyek berikutnya tidak menyalin ~700 KB grammar lagi di UI thread.
+        try {
+            android.content.pm.PackageInfo pi =
+                    ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0);
+            String stamp = pi.versionCode + "-" + pi.lastUpdateTime;
+            File marker = new File(dir, ".stamp");
+            String old = marker.isFile()
+                    ? new String(java.nio.file.Files.readAllBytes(marker.toPath()),
+                            java.nio.charset.StandardCharsets.UTF_8).trim() : "";
+            if (!stamp.equals(old)) {
+                copyDir(ctx, "textmate", dir);
+                dir.mkdirs();
+                java.nio.file.Files.write(marker.toPath(),
+                        stamp.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "cek stamp assets gagal, salin ulang: " + e.getMessage());
+            copyDir(ctx, "textmate", dir);
+        }
         return dir;
+    }
+
+    /** Grammar C++ (paling besar) didaftarkan malas, hanya saat berkas C/C++ dibuka. */
+    private static synchronized void ensureCpp(Context ctx) {
+        if (cppRegistered || assetsDir == null) return;
+        register(ctx, assetsDir, "cpp", "source.cpp", "cpp.tmLanguage.json",
+                "language-configuration.json");
+        cppRegistered = true;
     }
 
     private static void copyDir(Context ctx, String assetPath, File outDir) {
@@ -124,7 +153,7 @@ public final class TextMateLanguages {
     }
 
     /** TextMateLanguage utk [path]; null kalau init gagal (pemanggil fallback EmptyLanguage). */
-    public static Language languageFor(String path) {
+    public static Language languageFor(Context ctx, String path) {
         try {
             if (grammarRegistry == null) return null;
             String lower = path.toLowerCase();
@@ -136,6 +165,7 @@ public final class TextMateLanguages {
                     || lower.endsWith(".c") || lower.endsWith(".h") || lower.endsWith(".hpp"))
                 scope = "source.cpp";
             if (scope == null) return null;
+            if ("source.cpp".equals(scope)) ensureCpp(ctx);
             // JANGAN create kalau grammar tak ter-load: TextMateLanguage dengan grammar null
             // bikin analyze rusak -> editor tampak kosong. Fallback EmptyLanguage aman.
             if (grammarRegistry.findGrammar(scope) == null) { Log.w(TAG, "grammar belum ada: " + scope); return null; }

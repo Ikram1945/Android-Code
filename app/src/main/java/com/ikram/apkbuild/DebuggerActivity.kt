@@ -6,9 +6,8 @@ import android.widget.Toast
 import com.ikram.apkbuild.databinding.ActivityDebuggerBinding
 
 /**
- * Menu Debugger berpassword: hanya yang tahu password bisa mengaktifkan
- * rincian log penuh di konsol.
- * Pertama kali dibuka, password dibuat di sini.
+ * Menu Debugger berpassword tertanam: hanya yang tahu password bisa
+ * mengaktifkan rincian log penuh di konsol.
  */
 class DebuggerActivity : ThemedActivity() {
     private lateinit var binding: ActivityDebuggerBinding
@@ -18,11 +17,8 @@ class DebuggerActivity : ThemedActivity() {
         binding = ActivityDebuggerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.btnBack.setOnClickListener { finish() }
-
-        if (!AppLog.hasPassword(this)) {
-            binding.txtPwHint.text = "Buat password debugger"
-            binding.btnUnlock.text = "Simpan & Buka"
-        }
+        binding.txtPwHint.text = "Masukkan password debugger"
+        binding.btnUnlock.text = "Buka"
         binding.btnUnlock.setOnClickListener { unlock() }
         binding.switchDetailedLog.setOnCheckedChangeListener { _, checked ->
             AppSettings.setDetailedLog(this, checked)
@@ -31,14 +27,7 @@ class DebuggerActivity : ThemedActivity() {
 
     private fun unlock() {
         val pw = binding.inputPassword.text?.toString().orEmpty()
-        if (pw.length < 4) {
-            Toast.makeText(this, "Password minimal 4 karakter", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (!AppLog.hasPassword(this)) {
-            AppLog.setPassword(this, pw)
-            Toast.makeText(this, "Password debugger tersimpan", Toast.LENGTH_SHORT).show()
-        } else if (!AppLog.checkPassword(this, pw)) {
+        if (!AppLog.checkPassword(this, pw)) {
             Toast.makeText(this, "Password salah", Toast.LENGTH_SHORT).show()
             return
         }

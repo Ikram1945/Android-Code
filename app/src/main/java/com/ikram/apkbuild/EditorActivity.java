@@ -404,7 +404,7 @@ spinBuildIcon(false);
      *  fallback JavaLanguage utk .java, plain EmptyLanguage utk lainnya. */
     private Language languageFor(String path) {
         String lower = path.toLowerCase();
-        Language tm = TextMateLanguages.languageFor(path);
+        Language tm = TextMateLanguages.languageFor(this, path);
         if (tm != null) return tm;
         if (lower.endsWith(".java")) return new JavaLanguage();
         return new EmptyLanguage();
