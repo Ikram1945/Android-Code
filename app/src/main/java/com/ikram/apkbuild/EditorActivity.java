@@ -439,6 +439,8 @@ spinBuildIcon(false);
             if (AppSettings.lspEnabled(this)
                     && (lower.endsWith(".java") || lower.endsWith(".kt") || lower.endsWith(".kts"))) {
                 LspLite.INSTANCE.indexAsync(proj);
+                LspLite.INSTANCE.indexAndroidAsync(
+                        new java.io.File(getFilesDir(), "toolchain/libs/android.jar"));
                 return new LspLite.LanguageWrapper(tm);
             }
             return tm;

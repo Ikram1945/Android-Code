@@ -68,6 +68,46 @@ object LspLite {
         }
     }
 
+    @Volatile private var androidSymbols: List<Symbol> = emptyList()
+    @Volatile private var androidIndexed = false
+
+    /** Indeks nama class API Android dari android.jar toolchain (sekali, di latar). */
+    fun indexAndroidAsync(androidJar: File) {
+        if (androidIndexed || !androidJar.isFile) return
+        androidIndexed = true
+        Thread {
+            runCatching {
+                val found = mutableListOf<Symbol>()
+                java.util.zip.ZipFile(androidJar).use { zip ->
+                    val entries = zip.entries()
+                    while (entries.hasMoreElements()) {
+                        val name = entries.nextElement().name
+                        if (!name.endsWith(".class") || name.contains('$')) continue
+                        val simple = name.substringAfterLast('/').removeSuffix(".class")
+                        val pkg = name.substringBeforeLast('/', "").replace('/', '.')
+                        if (simple.length > 1 && simple[0].isUpperCase())
+                            found.add(Symbol(simple, "android", pkg))
+                    }
+                }
+                androidSymbols = found.distinctBy { it.name + it.file }
+            }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    // Member umum class Android yang paling sering dipakai.
+    private val androidMembers = mapOf(
+        "Toast" to listOf("makeText", "show", "LENGTH_SHORT", "LENGTH_LONG"),
+        "Intent" to listOf("putExtra", "getStringExtra", "setClass", "ACTION_VIEW"),
+        "View" to listOf("setOnClickListener", "visibility", "VISIBLE", "GONE"),
+        "TextView" to listOf("text", "setText", "textSize"),
+        "Button" to listOf("setOnClickListener", "text"),
+        "Log" to listOf("d", "e", "w", "i"),
+        "Bundle" to listOf("putString", "getString", "putInt", "getInt"),
+        "File" to listOf("exists", "isFile", "isDirectory", "listFiles", "mkdirs", "name"),
+        "String" to listOf("length", "isEmpty", "contains", "replace", "split", "trim"),
+        "List" to listOf("size", "isEmpty", "add", "get", "contains")
+    )
+
     fun complete(prefix: String): List<SimpleCompletionItem> {
         if (prefix.isEmpty()) return emptyList()
         val items = mutableListOf<SimpleCompletionItem>()
@@ -77,6 +117,13 @@ object LspLite {
                     prefix.length, s.name))
             }
             if (items.size >= 50) break
+        }
+        for (s in androidSymbols) {
+            if (s.name.startsWith(prefix) && s.name != prefix) {
+                items.add(SimpleCompletionItem(s.name, "android · ${s.file}",
+                    prefix.length, s.name))
+            }
+            if (items.size >= 80) break
         }
         for (k in keywords) {
             if (k.startsWith(prefix) && k != prefix) {
@@ -98,7 +145,20 @@ object LspLite {
             var start = position.column
             while (start > 0 && (line[start - 1].isLetterOrDigit() || line[start - 1] == '_')) start--
             val prefix = line.substring(start, position.column)
-            publisher.addItems(complete(prefix))
+            val before = line.substring(0, start).trimEnd()
+            val owner = if (before.endsWith(".")) {
+                var o = before.length - 2
+                while (o >= 0 && (before[o].isLetterOrDigit() || before[o] == '_')) o--
+                before.substring(o + 1, before.length - 1)
+            } else ""
+            val members = androidMembers[owner]
+            if (members != null) {
+                publisher.addItems(members
+                    .filter { it.startsWith(prefix) && it != prefix }
+                    .map { SimpleCompletionItem(it, "$owner member", prefix.length, it) })
+            } else {
+                publisher.addItems(complete(prefix))
+            }
             publisher.updateList()
         }
         override fun getIndentAdvance(content: ContentReference, line: Int, column: Int): Int =
