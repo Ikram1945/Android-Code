@@ -110,3 +110,49 @@ object LspLite {
         override fun destroy() = base.destroy()
     }
 }
+
+/** Diagnostik dasar tahap 2: kurung seimbang + import proyek yang hilang. */
+object LspDiagnostics {
+    fun check(text: String, fileName: String, projectRoot: File): List<String> {
+        val problems = mutableListOf<String>()
+        // Kurung di luar string/komentar sederhana: abaikan isi string.
+        val stripped = text
+            .replace(Regex("\"\"\"[\\s\\S]*?\"\"\""), "\"\"")
+            .replace(Regex("\"(?:\\\\.|[^\"\\\\])*\""), "\"\"")
+            .replace(Regex("'(?:\\\\.|[^'\\\\])'"), "''")
+            .replace(Regex("//.*"), "")
+            .replace(Regex("/\\*[\\s\\S]*?\\*/"), "")
+        val stack = mutableListOf<Pair<Char, Int>>()
+        val pairs = mapOf(')' to '(', ']' to '[', '}' to '{')
+        var line = 1
+        for (c in stripped) {
+            if (c == '\n') line++
+            when (c) {
+                '(', '[', '{' -> stack.add(c to line)
+                ')', ']', '}' -> {
+                    if (stack.isEmpty() || stack.last().first != pairs[c]) {
+                        problems.add("$fileName:$line kurung '$c' tidak punya pasangan")
+                    } else stack.removeAt(stack.lastIndex)
+                }
+            }
+        }
+        for ((c, l) in stack) problems.add("$fileName:$l kurung '$c' belum ditutup")
+        // Import class proyek sendiri yang berkasnya tidak ada.
+        val pkg = Regex("""(?m)^\s*package\s+([\w.]+)""").find(text)?.groupValues?.get(1)
+        if (pkg != null) {
+            val rootPkg = pkg.substringBeforeLast('.', pkg)
+            for (m in Regex("""(?m)^\s*import\s+([\w.]+)""").findAll(text)) {
+                val imp = m.groupValues[1]
+                if (!imp.startsWith(rootPkg)) continue
+                val rel = imp.replace('.', '/')
+                val java = File(projectRoot, "app/src/main/java/$rel.java")
+                val kt = File(projectRoot, "app/src/main/java/$rel.kt")
+                if (!java.isFile && !kt.isFile) {
+                    val ln = text.substring(0, m.range.first).count { it == '\n' } + 1
+                    problems.add("$fileName:$ln import tidak ditemukan: $imp")
+                }
+            }
+        }
+        return problems.take(20)
+    }
+}

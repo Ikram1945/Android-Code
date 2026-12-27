@@ -417,6 +417,14 @@ spinBuildIcon(false);
         editor.setText(text);
         editor.setSelection(0, 0);
         loadingFile = false;
+        if (AppSettings.lspEnabled(this)
+                && (rel.endsWith(".java") || rel.endsWith(".kt"))) {
+            new Thread(() -> {
+                java.util.List<String> probs =
+                        LspDiagnostics.INSTANCE.check(text, f.getName(), proj);
+                for (String pr : probs) problem("[lsp] " + pr);
+            }).start();
+        }
         showEmpty(false);
         binding.txtProjName.setText(new File(rel).getName());
         if (fileAdapter != null) fileAdapter.setSelected(f);
