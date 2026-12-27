@@ -1,0 +1,112 @@
+package com.ikram.apkbuild
+
+import android.os.Bundle
+import io.github.rosemoe.sora.lang.Language
+import io.github.rosemoe.sora.lang.analysis.AnalyzeManager
+import io.github.rosemoe.sora.lang.completion.CompletionPublisher
+import io.github.rosemoe.sora.lang.completion.SimpleCompletionItem
+import io.github.rosemoe.sora.lang.format.Formatter
+import io.github.rosemoe.sora.lang.smartEnter.NewlineHandler
+import io.github.rosemoe.sora.text.CharPosition
+import io.github.rosemoe.sora.text.ContentReference
+import io.github.rosemoe.sora.widget.SymbolPairMatch
+import java.io.File
+
+/**
+ * LSP ringan tahap 1: indeks simbol proyek (class/fungsi/variabel Java &
+ * Kotlin) untuk autocomplete di editor sora. Default mati; diaktifkan di
+ * Pengaturan. Pewarnaan tetap dari bahasa dasar (TextMate).
+ */
+object LspLite {
+    data class Symbol(val name: String, val kind: String, val file: String)
+
+    @Volatile private var symbols: List<Symbol> = emptyList()
+    @Volatile private var indexedRoot: String? = null
+
+    private val keywords = listOf(
+        "class", "interface", "object", "fun", "val", "var", "if", "else",
+        "when", "for", "while", "return", "import", "package", "public",
+        "private", "protected", "static", "void", "int", "boolean", "new",
+        "extends", "implements", "override", "null", "true", "false", "this",
+        "super", "try", "catch", "finally", "throw", "throws", "final",
+        "abstract", "enum", "data", "sealed", "suspend", "lateinit", "companion"
+    )
+
+    /** Bangun indeks di latar; aman dipanggil berulang untuk proyek sama. */
+    fun indexAsync(projectRoot: File) {
+        if (indexedRoot == projectRoot.absolutePath) return
+        indexedRoot = projectRoot.absolutePath
+        Thread {
+            val found = mutableListOf<Symbol>()
+            val src = File(projectRoot, "app/src/main")
+            src.walkTopDown()
+                .onEnter { it.name != "build" }
+                .filter { it.isFile && (it.extension == "java" || it.extension == "kt") }
+                .take(500)
+                .forEach { f ->
+                    runCatching {
+                        val text = f.readText()
+                        collect(text, f.name, found)
+                    }
+                }
+            symbols = found.distinctBy { it.name + it.kind }
+        }.apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
+    }
+
+    private fun collect(text: String, file: String, out: MutableList<Symbol>) {
+        val patterns = listOf(
+            Regex("""\b(?:class|interface|object|enum)\s+([A-Z]\w*)""") to "class",
+            Regex("""\bfun\s+(?:<[^>]+>\s*)?(?:[\w.]+\.)?(\w+)\s*\(""") to "fun",
+            Regex("""\b(?:val|var)\s+(\w+)""") to "var",
+            Regex("""(?m)^\s*(?:public|private|protected)\s+(?:static\s+)?(?:final\s+)?[\w<>\[\].]+\s+(\w+)\s*\(""") to "method"
+        )
+        for ((re, kind) in patterns) {
+            for (m in re.findAll(text)) {
+                val name = m.groupValues[1]
+                if (name.length > 1) out.add(Symbol(name, kind, file))
+            }
+        }
+    }
+
+    fun complete(prefix: String): List<SimpleCompletionItem> {
+        if (prefix.isEmpty()) return emptyList()
+        val items = mutableListOf<SimpleCompletionItem>()
+        for (s in symbols) {
+            if (s.name.startsWith(prefix) && s.name != prefix) {
+                items.add(SimpleCompletionItem(s.name, "${s.kind} · ${s.file}",
+                    prefix.length, s.name))
+            }
+            if (items.size >= 50) break
+        }
+        for (k in keywords) {
+            if (k.startsWith(prefix) && k != prefix) {
+                items.add(SimpleCompletionItem(k, "keyword", prefix.length, k))
+            }
+        }
+        return items
+    }
+
+    /** Bungkus bahasa dasar: analisis/pewarnaan dari dasar, completion dari indeks. */
+    class LanguageWrapper(private val base: Language) : Language {
+        override fun getAnalyzeManager(): AnalyzeManager = base.analyzeManager
+        override fun getInterruptionLevel(): Int = base.interruptionLevel
+        override fun requireAutoComplete(
+            content: ContentReference, position: CharPosition,
+            publisher: CompletionPublisher, extraArguments: Bundle
+        ) {
+            val line = content.getLine(position.line).toString()
+            var start = position.column
+            while (start > 0 && (line[start - 1].isLetterOrDigit() || line[start - 1] == '_')) start--
+            val prefix = line.substring(start, position.column)
+            publisher.addItems(complete(prefix))
+            publisher.updateList()
+        }
+        override fun getIndentAdvance(content: ContentReference, line: Int, column: Int): Int =
+            base.getIndentAdvance(content, line, column)
+        override fun useTab(): Boolean = base.useTab()
+        override fun getFormatter(): Formatter = base.formatter
+        override fun getSymbolPairs(): SymbolPairMatch = base.symbolPairs
+        override fun getNewlineHandlers(): Array<out NewlineHandler?>? = base.newlineHandlers
+        override fun destroy() = base.destroy()
+    }
+}

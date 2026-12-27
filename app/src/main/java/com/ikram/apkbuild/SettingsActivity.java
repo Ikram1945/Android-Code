@@ -40,6 +40,9 @@ public class SettingsActivity extends ThemedActivity {
         binding.rowExecFork.setOnClickListener(v -> chooseExec(AppSettings.EXEC_FORK));
         binding.rowExecInprocess.setOnClickListener(v -> chooseExec(AppSettings.EXEC_INPROCESS));
 
+        binding.switchLsp.setChecked(AppSettings.lspEnabled(this));
+        binding.switchLsp.setOnCheckedChangeListener((b, checked) ->
+                AppSettings.setLspEnabled(this, checked));
         binding.rowDebugger.setOnClickListener(v -> startActivity(
                 new android.content.Intent(this, DebuggerActivity.class)));
         binding.rowErrorLog.setOnClickListener(v -> startActivity(

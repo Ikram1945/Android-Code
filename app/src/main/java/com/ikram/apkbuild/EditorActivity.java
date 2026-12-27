@@ -427,7 +427,14 @@ spinBuildIcon(false);
     private Language languageFor(String path) {
         String lower = path.toLowerCase();
         Language tm = TextMateLanguages.languageFor(this, path);
-        if (tm != null) return tm;
+        if (tm != null) {
+            if (AppSettings.lspEnabled(this)
+                    && (lower.endsWith(".java") || lower.endsWith(".kt") || lower.endsWith(".kts"))) {
+                LspLite.INSTANCE.indexAsync(proj);
+                return new LspLite.LanguageWrapper(tm);
+            }
+            return tm;
+        }
         if (lower.endsWith(".java")) return new JavaLanguage();
         return new EmptyLanguage();
     }

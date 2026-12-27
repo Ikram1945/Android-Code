@@ -65,6 +65,15 @@ public final class AppSettings {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_DETAILED_LOG, false);
     }
 
+    /** LSP ringan Java/Kotlin (autocomplete simbol proyek). Default mati. */
+    public static boolean lspEnabled(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("lsp_enabled", false);
+    }
+
+    public static void setLspEnabled(Context c, boolean v) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("lsp_enabled", v).apply();
+    }
+
     public static void setDetailedLog(Context c, boolean v) {
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_DETAILED_LOG, v).apply();
     }
